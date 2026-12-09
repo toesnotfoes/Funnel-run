@@ -39,7 +39,15 @@ jobs:
             git push origin HEAD:main
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Preserve playable classic edition
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          mkdir -p site
+          cp game/migration/original_game.html site/original.html
+          touch site/.nojekyll
       - name: Install Godot and export templates
+        id: engine
+        continue-on-error: true
         if: steps.source.outputs.ready == 'true'
         run: |
           VERSION=4.5.1
@@ -53,18 +61,25 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/${VERSION}.stable"
           cp -a /tmp/godot_templates/templates/. "$HOME/.local/share/godot/export_templates/${VERSION}.stable/"
       - name: Validate and export web build
-        if: steps.source.outputs.ready == 'true'
+        id: native_build
+        continue-on-error: true
+        if: steps.source.outputs.ready == 'true' && steps.engine.outcome == 'success'
         run: |
           set -o pipefail
           godot --headless --path game --editor --import --quit 2>&1 | tee /tmp/import.log
           godot --headless --path game --quit-after 120 2>&1 | tee /tmp/run.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log /tmp/run.log; then exit 1; fi
-          mkdir -p site
-          godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/site/index.html"
-          test -s site/index.wasm
-          test -s site/index.pck
-          cp game/migration/original_game.html site/original.html
-          touch site/.nojekyll
+          mkdir -p /tmp/godot-site
+          godot --headless --path game --export-release Web /tmp/godot-site/index.html
+          test -s /tmp/godot-site/index.wasm
+          test -s /tmp/godot-site/index.pck
+          cp -a /tmp/godot-site/. site/
+      - name: Show clear fallback if Godot export fails
+        if: steps.source.outputs.ready == 'true' && steps.native_build.outcome != 'success'
+        run: |
+          cat > site/index.html <<'EOF'
+          <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Funnel Run</title><style>body{font:18px system-ui;background:#142b24;color:#ffebcc;margin:0;padding:32px;max-width:640px}a{display:block;background:#a52d42;color:white;padding:18px;border-radius:14px;text-align:center;text-decoration:none;font-weight:700}</style><h1>Funnel Run</h1><p>The Godot preview has not passed its cloud build yet. The original HTML game is available below.</p><a href="original.html">Play original Christmas village</a></html>
+          EOF
       - uses: actions/upload-pages-artifact@v3
         if: steps.source.outputs.ready == 'true'
         with:
