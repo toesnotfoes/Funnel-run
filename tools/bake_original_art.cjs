@@ -49,7 +49,7 @@ window.__funnelBakePiece = async (id) => {
     const count=o.isInstancedMesh?o.count:1;
     for(let i=0;i<count;i++){
       if(o.isInstancedMesh){o.getMatrixAt(i,instance);world.multiplyMatrices(o.matrixWorld,instance);}else world.copy(o.matrixWorld);
-      if(!Number.isFinite(world.determinant())||Math.abs(world.determinant())<1e-10)continue;
+      const determinant=world.determinant();if(!Number.isFinite(determinant)||Math.abs(determinant)<1e-10)continue;
       const tint=!!(o.isInstancedMesh&&o.instanceColor);
       if(tint)o.getColorAt(i,color);
       for(const part of subsets){
@@ -62,7 +62,7 @@ window.__funnelBakePiece = async (id) => {
         // Compact each material subset; preserve indexed vertices rather than repeating every triangle.
         const remap=new Map(),p=[],nn=[],uu=[],cc=[],ix=[];
         for(let j=start;j+2<end;j+=3){
-          const tri=[j,j+1,j+2];if(world.determinant()<0)[tri[1],tri[2]]=[tri[2],tri[1]];
+          const tri=[j,j+1,j+2];if(determinant<0)[tri[1],tri[2]]=[tri[2],tri[1]];
           for(const k of tri){
             const src=base.index?base.index.getX(k):k;
             let dest=remap.get(src);
@@ -107,19 +107,19 @@ const server = http.createServer((req,res)=>{
   if(req.url==="/three.js"){res.setHeader("Content-Type","text/javascript");res.end(engine);}
   else{res.setHeader("Content-Type","text/html; charset=utf-8");res.end(pageSource);}
 });
-const priority=["ramp","flat","mini","long","curR","curL","bendR","bendL","twinrail","railCandyStraight","railL","railR","tube","glass45L","glass45R","bakeryTube","gingerHouse","chocolateKitchenTube","toyAssemblyTube","giftWrappingTube","gumdropSpringWorks","chocolateJump","marshmallowFalls","waferFalls","candyPressLine","donutSpiral","citySwitchyard","lighthouseHelix","nsTheodore","nsTidalDrop","nsChurchPass","festiveReindeerRidge","noelPostOffice","wgate","whirl","hearthWhirl","candyDispenser","alpineGlacierBend","railRockiesTrestle","midnightStraight","toyTrain","toyBearTurnR"];
+const priority=["ramp","bakeryTube","curR","long","gingerHouse","mini","gumdropSpringWorks","citySwitchyard","chocolateJump","festiveReindeerRidge","lighthouseHelix","nsTheodore","chocolateKitchenTube","toyAssemblyTube","giftWrappingTube","marshmallowFalls","waferFalls","candyPressLine","wgate","whirl","twinrail","glass45L","glass45R","curL","flat","bendR","bendL","tube","railCandyStraight","noelPostOffice","nsTidalDrop","nsChurchPass","alpineGlacierBend","railRockiesTrestle","donutSpiral","midnightStraight","toyTrain","toyBearTurnR","hearthWhirl","candyDispenser","railL","railR"];
 (async()=>{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   const url="http://127.0.0.1:"+server.address().port;
   const browser=await chromium.launch({headless:true,args:["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
   const manifest={};
-  let page;
+  let page, startupFailures=0, totalBytes=0;
   async function newPage(){
     if(page)await page.close();
     page=await browser.newPage({viewport:{width:430,height:860},deviceScaleFactor:1,isMobile:true,hasTouch:true});
     page.on("pageerror",e=>console.log("Browser error:",String(e)));
     await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
-    await page.waitForFunction(()=>typeof window.__funnelBakePiece==="function",{},{timeout:90000});
+    await page.waitForFunction(()=>typeof window.__funnelBakePiece==="function",{},{timeout:45000});
     await page.addScriptTag({path:require.resolve("three/examples/js/utils/BufferGeometryUtils.js")});
     await page.addScriptTag({path:require.resolve("three/examples/js/exporters/GLTFExporter.js")});
   }
@@ -128,15 +128,16 @@ const priority=["ramp","flat","mini","long","curR","curL","bendR","bendL","twinr
       const id=priority[i],filename=path.join(root,id+".glb");
       if(!fs.existsSync("game/data/"+id+".json"))continue;
       try{
-        if(!page||i%5===0)await newPage();
+        if(!page||i%5===0){try{await newPage();startupFailures=0;}catch(e){startupFailures++;if(startupFailures>=2)throw Error("Original workshop startup repeatedly failed: "+e);throw e;}}
         const result=await page.evaluate(id=>window.__funnelBakePiece(id),id);
         const bytes=Buffer.from(result.base64,"base64");
         if(bytes.length>8*1024*1024)throw Error("Artwork too large for initial mobile build ("+bytes.length+" bytes)");
         if(bytes.toString("ascii",0,4)!=="glTF")throw Error("Invalid GLB");
-        fs.writeFileSync(filename,bytes);
+        if(totalBytes+bytes.length>64*1024*1024){console.log("Mobile art budget reached; deferring remaining pieces");break;}
+        fs.writeFileSync(filename,bytes);totalBytes+=bytes.length;
         manifest[id]={bytes:bytes.length,triangles:result.triangles};
         console.log("BAKED",id,bytes.length,result.triangles);
-      }catch(err){console.error("BAKE SKIPPED",id,String(err));if(page){await page.close().catch(()=>{});page=null;}}
+      }catch(err){console.error("BAKE SKIPPED",id,String(err));if(page){await page.close().catch(()=>{});page=null;}if(startupFailures>=2)break;}
     }
     fs.writeFileSync(path.join(root,"manifest.json"),JSON.stringify(manifest,null,2));
     if(!Object.keys(manifest).length)throw Error("No original piece artwork was exported");
