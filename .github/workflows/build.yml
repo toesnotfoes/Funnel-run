@@ -54,6 +54,32 @@ jobs:
               print(name,"verified JavaScript syntax",len(scripts),"scripts",p.stat().st_size,"bytes")
           PY
           touch site/.nojekyll
+      - name: Test real mobile browser startup and Enter workshop
+        run: |
+          npm install --no-save --prefix /tmp/funnel-test playwright@1.51.1
+          /tmp/funnel-test/node_modules/.bin/playwright install --with-deps chromium
+          python -m http.server 8765 --directory site > /tmp/funnel-http.log 2>&1 &
+          NODE_PATH=/tmp/funnel-test/node_modules node <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+            try {
+              const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+              page.on('pageerror',e=>console.log('PAGE ERROR:',String(e)));
+              page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE:',m.text().slice(0,600))});
+              await page.goto('http://localhost:8765/index.html',{waitUntil:'domcontentloaded',timeout:60000});
+              try{
+                await page.waitForFunction(()=>window.__funnelReady===true && !document.getElementById('play').disabled,{},{timeout:150000});
+                await page.locator('#play').tap({timeout:20000});
+                await page.waitForFunction(()=>getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:20000});
+                await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:90000});
+                console.log('PASS: engine loaded, touch Play opened workshop, 3D frames rendered',await page.evaluate(()=>window.funnelRenderDiagnostics));
+              }catch(err){
+                console.error('Startup status:',await page.locator('#bootStatus').textContent().catch(()=>''));throw err;
+              }
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
