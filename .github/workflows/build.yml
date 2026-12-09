@@ -25,6 +25,34 @@ jobs:
           else
             cp site/original.html site/index.html
           fi
+          mkdir -p site/engine /tmp/funnel-engine
+          npm pack three@0.128.0 --pack-destination /tmp/funnel-engine
+          tar -xzf /tmp/funnel-engine/three-0.128.0.tgz -C /tmp/funnel-engine
+          cp /tmp/funnel-engine/package/build/three.min.js site/engine/three-r128.min.js
+          cp /tmp/funnel-engine/package/LICENSE site/engine/LICENSE
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          engine = Path("site/engine/three-r128.min.js").read_text()
+          license = Path("site/engine/LICENSE").read_text()
+          assert "WebGLRenderer" in engine and "REVISION" in engine
+          for name in ("index.html","original.html"):
+              p=Path("site")/name
+              s=p.read_text()
+              # Use the original game's offline-bundle convention, but retain
+              # all game functionality and existing per-device save keys.
+              bundle="/*\n"+license+"\n*/\n"+engine.replace("</script","<\\/script")+"\n;window.__funnelBoot();"
+              s,n=re.subn(r'<script id="engineLoader">.*?</script>',lambda m:'<script id="engineLoader" data-bundled="1">\n'+bundle+'\n</script>',s,count=1,flags=re.S)
+              assert n==1
+              p.write_text(s)
+              scripts=re.findall(r'<script[^>]*>(.*?)</script>',s,re.S|re.I)
+              for i,js in enumerate(scripts):
+                  file=Path("/tmp/funnel-engine")/("check-"+str(i)+".js")
+                  file.write_text(js)
+                  subprocess.run(["node","--check",str(file)],check=True)
+              print(name,"verified JavaScript syntax",len(scripts),"scripts",p.stat().st_size,"bytes")
+          PY
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
