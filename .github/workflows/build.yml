@@ -1,10 +1,10 @@
-name: Build and publish Funnel Run
+name: Publish Funnel Run HTML
 on:
   workflow_dispatch:
   push:
     branches: [main]
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 concurrency:
@@ -13,107 +13,23 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    outputs:
-      ready: ${{ steps.source.outputs.ready }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Import initial project archive
-        id: source
-        shell: bash
-        run: |
-          if [ ! -f game/project.godot ]; then
-            archive=$(find . -maxdepth 1 -name 'Funnel_Run_Godot*.zip' -print -quit)
-            if [ -z "$archive" ]; then
-              echo "ready=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            mkdir -p game
-            unzip -q "$archive" -d game
-            test -f game/project.godot
-            rm -rf game/.github
-            printf '\n.godot/\nbuild/\n' >> game/.gitignore
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add game
-            git commit -m "Import editable Funnel Run Godot project"
-            git push origin HEAD:main
-          fi
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-      - name: Preserve playable classic edition
-        if: steps.source.outputs.ready == 'true'
+      - name: Prepare original browser game
         run: |
           mkdir -p site
           cp game/migration/original_game.html site/original.html
-          touch site/.nojekyll
-      - name: Restore original Christmas artwork cache
-        id: art_cache
-        if: steps.source.outputs.ready == 'true'
-        uses: actions/cache@v4
-        with:
-          path: game/assets/original_pieces
-          key: funnel-original-art-v2-${{ hashFiles('tools/bake_original_art.cjs', 'game/migration/original_game.html') }}
-      - name: Bake original HTML artwork into Godot GLB scenes
-        id: art
-        if: steps.source.outputs.ready == 'true' && steps.art_cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        timeout-minutes: 17
-        run: |
-          npm install --no-save --prefix /tmp/funnel-art playwright@1.51.1 three@0.128.0 gltfpack@1.3.0
-          /tmp/funnel-art/node_modules/.bin/playwright install --with-deps chromium
-          NODE_PATH=/tmp/funnel-art/node_modules node --check tools/bake_original_art.cjs
-          NODE_PATH=/tmp/funnel-art/node_modules node tools/bake_original_art.cjs
-      - name: Record imported artwork inventory
-        if: steps.source.outputs.ready == 'true'
-        run: |
-          if [ -f game/assets/original_pieces/manifest.json ]; then
-            cp game/assets/original_pieces/manifest.json site/original-art.json
-            python -c 'import json; d=json.load(open("site/original-art.json")); print("Original models baked:",len(d)); print(", ".join(d.keys()))'
+          if [ -f tools/polish_html.py ]; then
+            python tools/polish_html.py game/migration/original_game.html site/index.html
           else
-            echo '{}' > site/original-art.json
-            echo 'Original artwork unavailable; native fallback remains available.'
+            cp site/original.html site/index.html
           fi
-      - name: Install Godot and export templates
-        id: engine
-        continue-on-error: true
-        if: steps.source.outputs.ready == 'true'
-        run: |
-          VERSION=4.5.1
-          BASE="https://github.com/godotengine/godot-builds/releases/download/${VERSION}-stable"
-          curl -fL --retry 3 "$BASE/Godot_v${VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x /tmp/godot/Godot_v${VERSION}-stable_linux.x86_64
-          sudo ln -s /tmp/godot/Godot_v${VERSION}-stable_linux.x86_64 /usr/local/bin/godot
-          curl -fL --retry 3 "$BASE/Godot_v${VERSION}-stable_export_templates.tpz" -o /tmp/templates.zip
-          unzip -q /tmp/templates.zip -d /tmp/godot_templates
-          mkdir -p "$HOME/.local/share/godot/export_templates/${VERSION}.stable"
-          cp -a /tmp/godot_templates/templates/. "$HOME/.local/share/godot/export_templates/${VERSION}.stable/"
-      - name: Validate and export web build
-        id: native_build
-        continue-on-error: true
-        if: steps.source.outputs.ready == 'true' && steps.engine.outcome == 'success'
-        run: |
-          set -o pipefail
-          godot --headless --path game --editor --import --quit 2>&1 | tee /tmp/import.log
-          godot --headless --path game --quit-after 120 2>&1 | tee /tmp/run.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log /tmp/run.log; then exit 1; fi
-          mkdir -p /tmp/godot-site
-          godot --headless --path game --export-release Web /tmp/godot-site/index.html
-          test -s /tmp/godot-site/index.wasm
-          test -s /tmp/godot-site/index.pck
-          cp -a /tmp/godot-site/. site/
-      - name: Show clear fallback if Godot export fails
-        if: steps.source.outputs.ready == 'true' && steps.native_build.outcome != 'success'
-        run: |
-          cat > site/index.html <<'EOF'
-          <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Funnel Run</title><style>body{font:18px system-ui;background:#142b24;color:#ffebcc;margin:0;padding:32px;max-width:640px}a{display:block;background:#a52d42;color:white;padding:18px;border-radius:14px;text-align:center;text-decoration:none;font-weight:700}</style><h1>Funnel Run</h1><p>The Godot preview has not passed its cloud build yet. The original HTML game is available below.</p><a href="original.html">Play original Christmas village</a></html>
-          EOF
+          touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
-        if: steps.source.outputs.ready == 'true'
         with:
           path: site
   deploy:
-    if: needs.build.outputs.ready == 'true'
     needs: build
     runs-on: ubuntu-latest
     environment:
