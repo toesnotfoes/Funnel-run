@@ -299,8 +299,10 @@ func setup_ui() -> void:
 	ui_toggle.text = "Hide UI"
 	ui_toggle.theme = festive_theme()
 	ui_toggle.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	ui_toggle.position = Vector2(-110,4)
-	ui_toggle.size = Vector2(105,36)
+	ui_toggle.offset_left = -112
+	ui_toggle.offset_right = -7
+	ui_toggle.offset_top = 4
+	ui_toggle.offset_bottom = 40
 	ui_toggle.add_theme_font_size_override("font_size",16)
 	layer.add_child(ui_toggle)
 	ui_toggle.pressed.connect(func():
@@ -571,7 +573,7 @@ func place_route(id: String) -> void:
 	if not has_original and id in ["bakeryTube","chocolateKitchenTube","toyAssemblyTube","giftWrappingTube","gingerHouse"]:
 		workshop(q,id,data)
 	if data.has("springStages"):
-		add_springs(q,data)
+		add_springs(q,data,has_original)
 	if id in ["boost","brake","basket"]:
 		add_route_trigger(q,id,data)
 	selected_pitch_offset = 0.0
@@ -924,7 +926,7 @@ func workshop(q: Node3D, id: String, data: Dictionary) -> void:
 		sphere(q,Vector3(x,0.755,1.0),Vector3(0.31,0.06,0.32),dough)
 		bakers.append({"roller":roller,"left":left,"right":right})
 
-func add_springs(q: Node3D, data: Dictionary) -> void:
+func add_springs(q: Node3D, data: Dictionary, has_original: bool = false) -> void:
 	for stage in data.get("springStages",[]):
 		var area = Area3D.new()
 		area.position = vector(stage["c"])
@@ -940,7 +942,8 @@ func add_springs(q: Node3D, data: Dictionary) -> void:
 				body.apply_central_impulse(Vector3.UP*maxf(0.0,2.4-body.linear_velocity.y)*body.mass))
 		var p = vector(stage["c"])-Vector3.UP*0.5
 		var candy = material([Color("c74764"),Color("53a47b"),Color("e2b04e")][int(stage["stage"])%3],0.3)
-		sphere(q,p,Vector3(1.15,0.76,1.05),candy)
+		if not has_original:
+			sphere(q,p,Vector3(1.15,0.76,1.05),candy)
 
 func launch(count: int) -> void:
 	if pieces.is_empty():
