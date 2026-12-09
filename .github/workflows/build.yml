@@ -67,6 +67,25 @@ jobs:
               const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
               page.on('pageerror',e=>console.log('PAGE ERROR:',String(e)));
               page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE:',m.text().slice(0,600))});
+              // Test the actual detailed builders, without exposing test hooks in the published game.
+              await page.route('**/index.html',async route=>{
+                const response=await route.fetch();
+                let source=await response.text();
+                const marker='let lastFrameError=0,frameFailures=0;';
+                if(!source.includes(marker))throw Error('Missing model-test insertion point');
+                const hook=`window.__funnelTestModel=(id)=>{
+                  const p=mkPiece(id,[0,5,0],0,T[id].pitch||0);
+                  const result=buildMesh(id,false,p), g=result.g;
+                  g.updateMatrixWorld(true);let meshes=0,invalid=0;
+                  g.traverse(o=>{if(o.isMesh){meshes++;if(!o.matrixWorld.elements.every(Number.isFinite))invalid++;}});
+                  const gates=g.userData.clockGates||[];
+                  for(const gate of gates){if(!gate.arm||!gate.wheel||!gate.hands||!gate.pend)throw Error('Missing animated gate');gate.arm.rotation.x=1.35;gate.wheel.rotation.z=-3.105;}
+                  for(const motion of g.userData.atelierMotion||[])motion.fn(1/60,1,1);
+                  return {id,meshes,invalid,gates:gates.length,indoor:!!g.userData.indoorWorkshop,houses:(g.userData.clearableProps||[]).filter(o=>o.userData.townhouse).length};
+                };\n`;
+                source=source.replace(marker,hook+marker);
+                await route.fulfill({response,body:source});
+              });
               await page.goto('http://localhost:8765/index.html',{waitUntil:'domcontentloaded',timeout:60000});
               try{
                 await page.waitForFunction(()=>window.__funnelReady===true && !document.getElementById('play').disabled,{},{timeout:150000});
@@ -74,6 +93,12 @@ jobs:
                 await page.waitForFunction(()=>getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:20000});
                 await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:90000});
                 console.log('PASS: engine loaded, touch Play opened workshop, 3D frames rendered',await page.evaluate(()=>window.funnelRenderDiagnostics));
+                for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0]]){
+                  const result=await page.evaluate(id=>window.__funnelTestModel(id),id);
+                  console.log('Model smoke test:',JSON.stringify(result));
+                  if(result.meshes<10||result.invalid||result.gates!==gates)throw Error('Invalid model '+id);
+                  if(id==='elfWorkshopStairR'&&(!result.indoor||result.houses))throw Error('Outdoor scenery inside workshop');
+                }
               }catch(err){
                 console.error('Startup status:',await page.locator('#bootStatus').textContent().catch(()=>''));throw err;
               }
