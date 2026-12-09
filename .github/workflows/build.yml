@@ -89,8 +89,13 @@ jobs:
               await page.goto('http://localhost:8765/index.html',{waitUntil:'domcontentloaded',timeout:60000});
               try{
                 await page.waitForFunction(()=>window.__funnelReady===true && !document.getElementById('play').disabled,{},{timeout:150000});
-                await page.locator('#play').tap({timeout:20000});
-                await page.waitForFunction(()=>getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:20000});
+                // Record the real hit target and dispatched events to diagnose mobile input failures.
+                await page.evaluate(()=>{window.__launchEvents=[];for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])document.addEventListener(type,e=>{window.__launchEvents.push({type,target:e.target?.id||e.target?.tagName});},true);});
+                const button=page.locator('#play');
+                await button.scrollIntoViewIfNeeded();
+                console.log('Launch hit target:',await button.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {rect:[r.x,r.y,r.width,r.height],hit:hit?.id,disabled:el.disabled,viewport:[innerWidth,innerHeight],pointer:getComputedStyle(el).pointerEvents};}));
+                await button.tap({timeout:30000});
+                await page.waitForFunction(()=>window.__funnelEntered===true&&getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:45000});
                 await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:90000});
                 console.log('PASS: engine loaded, touch Play opened workshop, 3D frames rendered',await page.evaluate(()=>window.funnelRenderDiagnostics));
                 for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0]]){
@@ -100,7 +105,7 @@ jobs:
                   if(id==='elfWorkshopStairR'&&(!result.indoor||result.houses))throw Error('Outdoor scenery inside workshop');
                 }
               }catch(err){
-                console.error('Startup status:',await page.locator('#bootStatus').textContent().catch(()=>''));throw err;
+                console.error('Startup status:',await page.locator('#bootStatus').textContent().catch(()=>''));console.error('Launch diagnostics:',await page.evaluate(()=>({events:window.__launchEvents,entered:window.__funnelEntered,ready:window.__funnelReady,display:getComputedStyle(document.getElementById('start')).display,render:window.funnelRenderDiagnostics})).catch(()=>null));throw err;
               }
             }finally{await browser.close();}
           })().catch(e=>{console.error(e);process.exitCode=1});
