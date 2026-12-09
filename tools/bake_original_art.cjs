@@ -3,6 +3,8 @@
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const {execFileSync}=require("node:child_process");
+const os=require("node:os");
 const { chromium } = require("playwright");
 const source = fs.readFileSync("game/migration/original_game.html","utf8");
 const engine = fs.readFileSync(require.resolve("three/build/three.min.js"),"utf8");
@@ -131,12 +133,24 @@ const priority=["ramp","bakeryTube","curR","long","gingerHouse","mini","gumdropS
         if(!page||i%5===0){try{await newPage();startupFailures=0;}catch(e){startupFailures++;if(startupFailures>=2)throw Error("Original workshop startup repeatedly failed: "+e);throw e;}}
         const result=await page.evaluate(id=>window.__funnelBakePiece(id),id);
         const bytes=Buffer.from(result.base64,"base64");
-        if(bytes.length>8*1024*1024)throw Error("Artwork too large for initial mobile build ("+bytes.length+" bytes)");
         if(bytes.toString("ascii",0,4)!=="glTF")throw Error("Invalid GLB");
-        if(totalBytes+bytes.length>64*1024*1024){console.log("Mobile art budget reached; deferring remaining pieces");break;}
-        fs.writeFileSync(filename,bytes);totalBytes+=bytes.length;
-        manifest[id]={bytes:bytes.length,triangles:result.triangles};
-        console.log("BAKED",id,bytes.length,result.triangles);
+        const temp=fs.mkdtempSync(path.join(os.tmpdir(),"funnel-glb-"));
+        let optimized=bytes;
+        try {
+          const raw=path.join(temp,"raw.glb"), out=path.join(temp,"packed.glb");
+          fs.writeFileSync(raw,bytes);
+          // Preserve smaller decorative details at a gentler ratio, while simplifying only
+          // exceptionally heavy pieces. Standard float attributes avoid importer extensions.
+          const ratio=bytes.length>24*1024*1024?"0.35":bytes.length>10*1024*1024?"0.55":"0.8";
+          execFileSync(process.env.GLTFPACK||"/tmp/funnel-art/node_modules/.bin/gltfpack",["-i",raw,"-o",out,"-si",ratio,"-noq"],{timeout:90000,stdio:"pipe"});
+          const packed=fs.readFileSync(out);
+          if(packed.length<optimized.length&&packed.toString("ascii",0,4)==="glTF")optimized=packed;
+        }catch(e){console.warn("Optimization fallback",id,String(e).slice(0,350));}finally{fs.rmSync(temp,{recursive:true,force:true});}
+        if(optimized.length>16*1024*1024)throw Error("Artwork exceeds mobile model budget after optimization ("+optimized.length+" bytes)");
+        if(totalBytes+optimized.length>96*1024*1024){console.log("Mobile art budget reached; deferring",id);continue;}
+        fs.writeFileSync(filename,optimized);totalBytes+=optimized.length;
+        manifest[id]={bytes:optimized.length,sourceBytes:bytes.length,sourceTriangles:result.triangles};
+        console.log("BAKED",id,optimized.length,"from",bytes.length,result.triangles);
       }catch(err){console.error("BAKE SKIPPED",id,String(err));if(page){await page.close().catch(()=>{});page=null;}if(startupFailures>=2)break;}
     }
     fs.writeFileSync(path.join(root,"manifest.json"),JSON.stringify(manifest,null,2));
