@@ -52,6 +52,18 @@ var warm: StandardMaterial3D
 var box_mesh = BoxMesh.new()
 var rod_mesh = CylinderMesh.new()
 var bakers: Array[Dictionary] = []
+var original_art: Dictionary = {}
+var art_cache: Dictionary = {}
+var ghost: Node3D
+var preview_key = ""
+var preview_dirty = true
+var ghost_mat: StandardMaterial3D
+var ui_root: Control
+var ui_toggle: Button
+var pan_mode = false
+var dark_wood: StandardMaterial3D
+var cream: StandardMaterial3D
+var status_counter = 0.0
 var elapsed = 0.0
 
 func vector(a: Array) -> Vector3:
@@ -94,6 +106,14 @@ func _ready() -> void:
 	var records = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalogue.json"))
 	if records is Array:
 		catalogue = records
+	dark_wood = material(Color("392a25"),0.8)
+	cream = material(Color("f8dcb0"),0.62)
+	var original = JSON.parse_string(FileAccess.get_file_as_string("res://assets/original_pieces/manifest.json")) if FileAccess.file_exists("res://assets/original_pieces/manifest.json") else {}
+	if original is Dictionary:
+		original_art = original
+	ghost_mat = material(Color(0.39,0.86,0.65,0.26),0.55)
+	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ghost_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	setup_room()
 	setup_ui()
 	if not restore_layout():
@@ -103,21 +123,60 @@ func setup_room() -> void:
 	var world = WorldEnvironment.new()
 	var env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("182a39")
+	env.background_color = Color("171a24")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("d9c5ac")
-	env.ambient_light_energy = 0.65
+	env.ambient_light_color = Color("c9c0b7")
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = env
 	add_child(world)
 	var light = DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-48,-25,0)
 	light.light_color = Color("ffe1b5")
-	light.light_energy = 0.9
+	light.light_energy = 0.78
 	light.shadow_enabled = true
 	add_child(light)
 	var floor_body = StaticBody3D.new()
 	add_child(floor_body)
-	box(floor_body, Vector3(0,-0.2,0),Vector3(100,0.4,100),timber)
+	box(floor_body, Vector3(0,-0.20,0),Vector3(100,0.4,100),dark_wood)
+	# A real wooden exhibition table and warm Christmas workshop backdrop.
+	box(self,Vector3(0,-0.30,0),Vector3(28,0.56,24),timber)
+	box(self,Vector3(0,-0.09,0),Vector3(27.8,0.17,23.8),snow_mat)
+	for side in [-1.0,1.0]:
+		box(self,Vector3(0,7.0,side*15.0),Vector3(32,14,0.25),dark_wood)
+		for x in range(-14,15,2):
+			box(self,Vector3(x,5.7,side*14.81),Vector3(0.09,11.4,0.14),timber)
+		box(self,Vector3(0,1.1,side*14.75),Vector3(32,0.20,0.35),timber)
+		box(self,Vector3(0,4.8,side*14.75),Vector3(32,0.20,0.35),timber)
+		for x in [-10.0,-3.5,3.5,10.0]:
+			var panel = material(Color("25384f"),0.35)
+			panel.emission_enabled = true
+			panel.emission = Color("4b6b93")
+			panel.emission_energy_multiplier = 0.45
+			box(self,Vector3(x,8.0,side*14.72),Vector3(4.1,4.9,0.12),panel)
+			for dx in [-2.12,0.0,2.12]:
+				box(self,Vector3(x+dx,8.0,side*14.62),Vector3(0.13,5.15,0.18),timber)
+			for y in [5.52,8.0,10.48]:
+				box(self,Vector3(x,y,side*14.62),Vector3(4.40,0.13,0.18),timber)
+			for j in range(10):
+				var u = j/9.0
+				sphere(self,Vector3(x-2.1+4.2*u,5.35-0.25*sin(PI*u),side*14.45),Vector3.ONE*0.12,[red,warm,green][j%3])
+	for x in [-7.0,3.0,10.0]:
+		var glow = OmniLight3D.new()
+		glow.light_color = Color("ffd4a1")
+		glow.light_energy = 1.2
+		glow.omni_range = 13.0
+		glow.shadow_enabled = false
+		add_child(glow)
+		glow.position = Vector3(x,8.0,2.5)
+	# Platform at the launch socket rather than a marble suspended in empty space.
+	box(self,Vector3(-4.5,4.74,0),Vector3(3.0,0.36,2.6),timber)
+	box(self,Vector3(-4.5,4.94,0),Vector3(3.0,0.06,2.6),snow_mat)
+	for z in [-1.05,1.05]:
+		for x in [-5.7,-3.3]:
+			box(self,Vector3(x,2.35,z),Vector3(0.22,4.7,0.22),timber)
+		box(self,Vector3(-4.5,4.15,z),Vector3(2.7,0.19,0.15),dark_wood)
+		lantern_post(self,Vector3(-5.7,4.98,z))
 	var shape = BoxShape3D.new()
 	shape.size = Vector3(100,0.4,100)
 	var collider = CollisionShape3D.new()
@@ -125,7 +184,9 @@ func setup_room() -> void:
 	collider.position.y = -0.2
 	floor_body.add_child(collider)
 	camera = Camera3D.new()
-	camera.fov = 62
+	camera.fov = 68
+	camera.near = 0.035
+	camera.position = Vector3(-4,7,8)
 	camera.current = true
 	add_child(camera)
 
@@ -151,6 +212,8 @@ func setup_ui() -> void:
 	var layer = CanvasLayer.new()
 	add_child(layer)
 	var margin = MarginContainer.new()
+	ui_root = margin
+	margin.theme = festive_theme()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 12)
 	margin.add_theme_constant_override("margin_right", 12)
@@ -162,8 +225,9 @@ func setup_ui() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(column)
 	var title = Label.new()
-	title.text = "FUNNEL RUN  /  CHRISTMAS VILLAGE PREVIEW"
-	title.add_theme_font_size_override("font_size", 23)
+	title.text = "FUNNEL RUN • CHRISTMAS VILLAGE"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color("ffe2b3"))
 	column.add_child(title)
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -174,7 +238,7 @@ func setup_ui() -> void:
 		category_picker.add_item(label)
 	column.add_child(category_picker)
 	search_box = LineEdit.new()
-	search_box.placeholder_text = "Search all 391 original routes"
+	search_box.placeholder_text = "Find a track or attraction"
 	search_box.custom_minimum_size.y = 44
 	column.add_child(search_box)
 	chooser = OptionButton.new()
@@ -184,6 +248,7 @@ func setup_ui() -> void:
 	column.add_child(chooser)
 	category_picker.item_selected.connect(func(_i): refresh_catalogue())
 	search_box.text_changed.connect(func(_s): refresh_catalogue())
+	chooser.item_selected.connect(func(_i): preview_dirty = true)
 	refresh_catalogue()
 	var build_row = HBoxContainer.new()
 	column.add_child(build_row)
@@ -206,6 +271,20 @@ func setup_ui() -> void:
 	add_button(camera_row,"Zoom +",func(): distance = maxf(2.2,distance-1.2))
 	add_button(camera_row,"Zoom −",func(): distance = minf(35.0,distance+1.2))
 	add_button(camera_row,"Camera",cycle_camera)
+	add_button(camera_row,"Pan",func():
+		pan_mode = not pan_mode
+		camera_mode = 0)
+	var move_row = HBoxContainer.new()
+	column.add_child(move_row)
+	add_button(move_row,"Platform",func():
+		focus = Vector3(-3,5,0)
+		camera_mode = 0)
+	add_button(move_row,"↑",func():
+		focus.y += 0.65
+		camera_mode = 0)
+	add_button(move_row,"↓",func():
+		focus.y -= 0.65
+		camera_mode = 0)
 	var save_row = HBoxContainer.new()
 	column.add_child(save_row)
 	add_button(save_row,"Save",save_layout)
@@ -216,6 +295,39 @@ func setup_ui() -> void:
 	add_button(row,"Roll 16",func(): launch(16))
 	add_button(row,"Clear",clear_marbles)
 	add_button(row,"Reset",reset_layout)
+	ui_toggle = Button.new()
+	ui_toggle.text = "Hide UI"
+	ui_toggle.theme = festive_theme()
+	ui_toggle.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	ui_toggle.position = Vector2(-110,4)
+	ui_toggle.size = Vector2(105,36)
+	ui_toggle.add_theme_font_size_override("font_size",16)
+	layer.add_child(ui_toggle)
+	ui_toggle.pressed.connect(func():
+		margin.visible = not margin.visible
+		ui_toggle.text = "Hide UI" if margin.visible else "Show UI")
+
+
+func festive_theme() -> Theme:
+	var theme = Theme.new()
+	theme.default_font_size = 20
+	for kind in ["Button","OptionButton","LineEdit"]:
+		for state in ["normal","hover","pressed","focus","disabled"]:
+			var style = StyleBoxFlat.new()
+			style.bg_color = Color(0.12,0.25,0.20,0.93)
+			if state == "pressed":
+				style.bg_color = Color("a53249")
+			elif state == "hover" or state == "focus":
+				style.bg_color = Color("356650")
+			style.border_color = Color(0.80,0.67,0.43,0.85)
+			style.set_border_width_all(2)
+			style.set_corner_radius_all(18)
+			style.content_margin_left = 12
+			style.content_margin_right = 12
+			theme.set_stylebox(state,kind,style)
+		for color_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+			theme.set_color(color_name,kind,Color("fff2dc"))
+	return theme
 
 func refresh_catalogue() -> void:
 	chooser.clear()
@@ -232,6 +344,7 @@ func refresh_catalogue() -> void:
 		chooser.set_item_metadata(chooser.item_count - 1, row["id"])
 	if chooser.item_count > 0:
 		chooser.select(0)
+	preview_dirty = true
 
 func load_route(id: String) -> Dictionary:
 	if routes.has(id):
@@ -263,6 +376,7 @@ func adjust_slope(degrees: float) -> void:
 func update_status() -> void:
 	if not is_instance_valid(status):
 		return
+	preview_dirty = true
 	status.text = "%d pieces • %d rolling • %d delivered • %s • Auto %s\nExit %d/%d • slope %+.0f° • * provisional mechanism" % [pieces.size(),marbles.size(),delivered,"Gifts" if presents_mode else "Marbles","on" if auto_mode else "off",active_port+1 if not open_ports.is_empty() else 0,open_ports.size(),rad_to_deg(selected_pitch_offset)]
 
 func reset_layout() -> void:
@@ -285,7 +399,10 @@ func reset_layout() -> void:
 	for id in ["ramp","bakeryTube","curR","long","gingerHouse","mini"]:
 		place_route(id)
 	restoring = false
-	focus = Vector3(2,3.5,2)
+	focus = Vector3(0,4.6,0)
+	distance = 7.4
+	orbit_yaw = -0.72
+	orbit_pitch = 0.38
 	follow = false
 	camera_mode = 0
 	save_layout()
@@ -429,10 +546,12 @@ func place_route(id: String) -> void:
 	physics_mat.friction = 0.12
 	physics_mat.bounce = 0.03
 	body.physics_material_override = physics_mat
+	var has_original = attach_original_art(q,id)
 	for pair in mesh_for(id,data):
-		var instance = MeshInstance3D.new()
-		instance.mesh = pair[0]
-		q.add_child(instance)
+		if not has_original:
+			var instance = MeshInstance3D.new()
+			instance.mesh = pair[0]
+			q.add_child(instance)
 		var collider = CollisionShape3D.new()
 		collider.shape = pair[1]
 		body.add_child(collider)
@@ -448,8 +567,8 @@ func place_route(id: String) -> void:
 		open_ports.append(Transform3D(Basis(Vector3.UP,next_yaw),end_world))
 	active_port = mini(next_index,maxi(0,open_ports.size()-1))
 	sockets.append(socket)
-	add_snow(q,data)
-	if id in ["bakeryTube","chocolateKitchenTube","toyAssemblyTube","giftWrappingTube","gingerHouse"]:
+	add_snow(q,data,has_original)
+	if not has_original and id in ["bakeryTube","chocolateKitchenTube","toyAssemblyTube","giftWrappingTube","gingerHouse"]:
 		workshop(q,id,data)
 	if data.has("springStages"):
 		add_springs(q,data)
@@ -460,7 +579,53 @@ func place_route(id: String) -> void:
 		save_layout()
 	update_status()
 
-func add_snow(q: Node3D, data: Dictionary) -> void:
+func attach_original_art(q: Node3D, id: String) -> bool:
+	if not original_art.has(id):
+		return false
+	var asset_path = "res://assets/original_pieces/" + id + ".glb"
+	if not ResourceLoader.exists(asset_path):
+		return false
+	if not art_cache.has(id):
+		art_cache[id] = load(asset_path)
+	var scene = art_cache[id] as PackedScene
+	if scene == null:
+		return false
+	var art = scene.instantiate() as Node3D
+	if art == null:
+		return false
+	q.add_child(art)
+	return true
+
+func update_preview() -> void:
+	preview_dirty = false
+	if not is_instance_valid(chooser) or chooser.selected < 0 or open_ports.is_empty():
+		if is_instance_valid(ghost):
+			ghost.queue_free()
+			ghost = null
+		preview_key = ""
+		return
+	var id = str(chooser.get_item_metadata(chooser.selected))
+	var key = "%s:%s:%s:%s" % [id, str(selected_pitch_offset), str(open_ports[active_port]),str(pieces.size())]
+	if key == preview_key and is_instance_valid(ghost):
+		return
+	preview_key = key
+	if is_instance_valid(ghost):
+		ghost.queue_free()
+	ghost = Node3D.new()
+	add_child(ghost)
+	var data = load_route(id)
+	if data.is_empty():
+		return
+	var port = open_ports[active_port]
+	ghost.transform = Transform3D(port.basis*Basis(Vector3.BACK,selected_pitch_offset)*basis_from(data["rotation"]),port.origin)
+	for pair in mesh_for(id,data):
+		var m = MeshInstance3D.new()
+		m.mesh = pair[0]
+		m.material_override = ghost_mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ghost.add_child(m)
+
+func add_snow(q: Node3D, data: Dictionary, has_original: bool = false) -> void:
 	var runs = data.get("runs",[{"path":data.get("path",[])}])
 	var all_points: Array[Vector3] = []
 	for route in runs:
@@ -494,15 +659,20 @@ func add_snow(q: Node3D, data: Dictionary) -> void:
 				continue
 			for sign_side in [-1.0,1.0]:
 				var snow_pos = p + lateral*sign_side*(edge+0.48) - Vector3.UP*0.32
-				snow_transforms.append(Transform3D(Basis.from_scale(Vector3(1.30,0.51,1.20)),snow_pos))
+				if not has_original:
+					snow_transforms.append(Transform3D(Basis.from_scale(Vector3(1.30,0.51,1.20)),snow_pos))
 			if samples%4 == 1 and not data.has("bowl"):
 				var base_world = q.to_global(p)
 				if base_world.y > 0.55:
 					var height = base_world.y-0.28
-					var support = box(q,Vector3.ZERO,Vector3.ONE,stone_mat)
-					support.global_transform = Transform3D(Basis.from_scale(Vector3(0.34,height,0.34)),Vector3(base_world.x,height*0.5,base_world.z))
+					var support = box(q,Vector3.ZERO,Vector3.ONE,timber)
+					support.global_transform = Transform3D(Basis.from_scale(Vector3(0.30,height,0.30)),Vector3(base_world.x,height*0.5,base_world.z))
 					support.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if workshop_piece or data.has("bowl") or prop_distance < 1.8 or decor_count >= 7:
+					var footing = box(q,Vector3.ZERO,Vector3.ONE,stone_mat)
+					footing.global_transform = Transform3D(Basis.from_scale(Vector3(0.52,0.22,0.52)),Vector3(base_world.x,0.11,base_world.z))
+					var crown = box(q,Vector3.ZERO,Vector3.ONE,timber)
+					crown.global_transform = Transform3D(Basis.from_scale(Vector3(0.62,0.14,0.62)),Vector3(base_world.x,height-0.03,base_world.z))
+			if has_original or workshop_piece or data.has("bowl") or prop_distance < 1.8 or decor_count >= 7:
 				continue
 			prop_distance = 0.0
 			var sign_side = -1.0 if (samples+pieces.size())%2 == 0 else 1.0
@@ -513,7 +683,7 @@ func add_snow(q: Node3D, data: Dictionary) -> void:
 			q.add_child(scene)
 			scene.position = pos
 			scene.rotation.y = atan2(-direction.z,direction.x)
-			var variant = posmod(int(hash(str(q.name)))+samples+pieces.size(),5)
+			var variant = posmod(int(hash(str(q.name)))+samples+pieces.size(),9)
 			if variant == 0:
 				market_stall(scene, decor_count+pieces.size())
 			elif variant == 1:
@@ -524,8 +694,14 @@ func add_snow(q: Node3D, data: Dictionary) -> void:
 			elif variant == 3:
 				add_pine(scene,Vector3.ZERO,1.1)
 				add_pine(scene,Vector3(0.32,0,0.28),0.52)
-			else:
+			elif variant == 4:
 				gift_stack(scene)
+			elif variant == 5 or variant == 6:
+				village_cottage(scene,variant==6)
+			elif variant == 7:
+				market_stall(scene, decor_count+pieces.size()+1)
+			else:
+				snowman(scene)
 			decor_count += 1
 	if not snow_transforms.is_empty():
 		var mm = MultiMesh.new()
@@ -539,6 +715,48 @@ func add_snow(q: Node3D, data: Dictionary) -> void:
 		snow.material_override = snow_mat
 		snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		q.add_child(snow)
+
+func village_cottage(q: Node3D, bakery: bool) -> void:
+	var wall = dough if bakery else material(Color("a49b83"),0.9)
+	box(q,Vector3(0,0.055,0),Vector3(1.0,0.11,0.88),stone_mat)
+	box(q,Vector3(0,0.52,0),Vector3(0.94,0.96,0.82),wall)
+	for x in [-0.44,0.44]:
+		for z in [-0.41,0.41]:
+			box(q,Vector3(x,0.53,z),Vector3(0.09,1.03,0.09),timber)
+	for sign_side in [-1.0,1.0]:
+		var roof = box(q,Vector3(0,1.14,sign_side*0.25),Vector3(1.10,0.10,0.64),red if bakery else green)
+		roof.rotation.x = sign_side*0.58
+		var snow = box(q,Vector3(0,1.21,sign_side*0.25),Vector3(1.14,0.09,0.66),snow_mat)
+		snow.rotation.x = sign_side*0.58
+		for x in [-0.29,0.29]:
+			box(q,Vector3(x,0.67,sign_side*0.422),Vector3(0.20,0.28,0.035),warm)
+			for dx in [-0.115,0.115]:
+				box(q,Vector3(x+dx,0.67,sign_side*0.45),Vector3(0.032,0.34,0.044),cream)
+			box(q,Vector3(x,0.67,sign_side*0.455),Vector3(0.022,0.28,0.04),timber)
+			for y in [0.51,0.67,0.83]:
+				box(q,Vector3(x,y,sign_side*0.45),Vector3(0.26,0.032,0.048),cream)
+		for j in range(8):
+			sphere(q,Vector3(-0.48+j*0.137,0.97-0.05*sin(j*PI/7.0),sign_side*0.51),Vector3.ONE*0.045,[warm,red,green][j%3])
+	box(q,Vector3(0,0.34,0.43),Vector3(0.21,0.60,0.055),green)
+	box(q,Vector3(0,0.055,0.53),Vector3(0.33,0.11,0.20),stone_mat)
+	box(q,Vector3(0.28,1.31,-0.17),Vector3(0.16,0.45,0.17),wall)
+	box(q,Vector3(0.28,1.55,-0.17),Vector3(0.21,0.06,0.22),snow_mat)
+	if bakery:
+		box(q,Vector3(0,0.39,-0.47),Vector3(0.65,0.05,0.18),timber)
+		for i in range(4):
+			food(q,["loaf","croissant","cookie","ginger-bread"][i],Vector3(-0.24+i*0.16,0.42,-0.48),0.135)
+
+func snowman(q: Node3D) -> void:
+	for v in [Vector4(0,0.19,0,0.38),Vector4(0,0.47,0,0.30),Vector4(0,0.69,0,0.23)]:
+		sphere(q,Vector3(v.x,v.y,v.z),Vector3.ONE*v.w,snow_mat)
+	for x in [-0.045,0.045]:
+		sphere(q,Vector3(x,0.72,0.106),Vector3.ONE*0.026,dark)
+	sphere(q,Vector3(0,0.68,0.137),Vector3(0.044,0.045,0.105),dough)
+	box(q,Vector3(0,0.82,0),Vector3(0.28,0.045,0.27),dark)
+	box(q,Vector3(0,0.90,0),Vector3(0.17,0.15,0.17),dark)
+	box(q,Vector3(0,0.58,0.04),Vector3(0.28,0.075,0.25),red)
+	box(q,Vector3(0.10,0.44,0.13),Vector3(0.075,0.22,0.04),red)
+	lantern_post(q,Vector3(0.43,0,0.05))
 
 func lantern_post(q: Node3D, p: Vector3) -> void:
 	box(q,p+Vector3.UP*0.045,Vector3(0.16,0.09,0.16),stone_mat)
@@ -581,6 +799,11 @@ func market_stall(q: Node3D, seed: int) -> void:
 		var roof = box(q,Vector3(-0.45+i*0.15,1.22,0),Vector3(0.15,0.06,0.78),red if i%2==0 else snow_mat)
 		roof.rotation.x = -0.12
 	var foods = ["loaf-round","croissant","ginger-bread","muffin","cookie"] if seed%2==0 else ["chocolate","cup-coffee","donut-sprinkles","cookie-chocolate","candy-bar"]
+	for i in range(4):
+		box(q,Vector3(-0.30+i*0.20,0.30,0.295),Vector3(0.16,0.42,0.025),green if seed%2==0 else red)
+		box(q,Vector3(-0.30+i*0.20,0.36,0.315),Vector3(0.075,0.025,0.02),brass)
+	for i in range(3):
+		food(q,foods[(i+2)%5],Vector3(-0.27+i*0.25,0.58,-0.20),0.15)
 	for i in range(5):
 		food(q,foods[i],Vector3(-0.30+i*0.15,0.58,0.08 if i%2 else -0.09),0.14)
 	for i in range(5):
@@ -840,22 +1063,32 @@ func add_route_trigger(q: Node3D, id: String, data: Dictionary) -> void:
 				var target = maxf(speed,4.2) if id=="boost" else minf(speed,1.6)
 				body.apply_central_impulse(direction*(target-speed)*body.mass))
 
+func drag_view(relative: Vector2) -> void:
+	if pan_mode:
+		var horizontal = Vector3(cos(orbit_yaw),0,sin(orbit_yaw))
+		var right = horizontal.cross(Vector3.UP)
+		focus += right*relative.x*distance*0.0018
+		focus += horizontal*relative.y*distance*0.0018
+	else:
+		orbit_yaw -= relative.x*0.006
+		orbit_pitch = clampf(orbit_pitch+relative.y*0.005,0.08,1.35)
+	follow = false
+	camera_mode = 0
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
-		orbit_yaw -= event.relative.x*0.006
-		orbit_pitch = clampf(orbit_pitch+event.relative.y*0.005,0.08,1.35)
-		follow = false
-		camera_mode = 0
+		drag_view(event.relative)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer_down = event.pressed
 	elif event is InputEventMouseMotion and pointer_down:
-		orbit_yaw -= event.relative.x*0.006
-		orbit_pitch = clampf(orbit_pitch+event.relative.y*0.005,0.08,1.35)
-		follow = false
-		camera_mode = 0
+		drag_view(event.relative)
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	if preview_dirty:
+		update_preview()
+	if is_instance_valid(ghost):
+		ghost.visible = camera_mode == 0 and marbles.is_empty() and launch_remaining == 0
 	if launch_remaining > 0:
 		launch_delay -= delta
 		if launch_delay <= 0.0:
