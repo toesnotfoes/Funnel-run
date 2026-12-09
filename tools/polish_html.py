@@ -101,5 +101,11 @@ replace("const drift=(.005*Math.sin(a*5+.9)+.003*Math.sin(a*9+1.7))*Math.sin(PI*
 replace("ripple=fade*.006*Math.sin(d*2.1+t*5+side)*Math.sin(PI*t)", "ripple=fade*(.012*Math.sin(d*1.32+t*4+side)+.006*Math.sin(d*3.7+t*8))*Math.sin(PI*t)")
 replace("const houseTarget=u.sweep?.length>4.5?4:u.sweep?.length>1.9?3:2;", "const houseTarget=u.sweep?.length>4.5?4:u.sweep?.length>1.9?3:2;")
 
+
+# Protect indoor rooms from adjacent-piece fences and fit continuous walls to snowy terraces.
+replace("for(const k of placementCellKeys(placementCellRange(bb.min.x,bb.min.z,bb.max.x,bb.max.z,cell)))for(const d of linkDeckGrid.get(k)||[])if(d.intersectsBox(bb))return false;\n  if(placedGapLinks.some(c=>c.distanceTo(mid)<.30))return false;","if(scenicLotBlocked(bb))return false;\n  for(const k of placementCellKeys(placementCellRange(bb.min.x,bb.min.z,bb.max.x,bb.max.z,cell)))for(const d of linkDeckGrid.get(k)||[])if(d.intersectsBox(bb))return false;\n  if(placedGapLinks.some(c=>c.distanceTo(mid)<.30))return false;")
+replace("if(L>.62){const ground=baseAt(mid.x,mid.z,mid.y);if(mid.y-ground>.40)continue;}","if(L>.62){\n    // A wall must be grounded on a continuous terrace, snow surface or ground;\n    // never connect two unrelated elevated balconies across empty space.\n    const supported=v=>{const ground=baseAt(v.x,v.z,v.y);if(Math.abs(v.y-ground)<.23)return true;\n      for(const t of [a.lot,b.lot].filter(Boolean)){const q=t.q.worldToLocal(v.clone());const sx=Math.max(.01,Math.abs(t.q.getWorldScale(V(1,1,1)).x)),sz=Math.max(.01,Math.abs(t.q.getWorldScale(V(1,1,1)).z));if(Math.abs(q.x)<t.w/(2*sx)+.07&&Math.abs(q.z)<t.d/(2*sz)+.07&&Math.abs(v.y-t.c.y)<.18)return true;}\n      return false;};\n    if(![.25,.50,.75].every(u=>supported(A.clone().lerp(D,u))))continue;\n   }")
+replace("const a=snowSectionsAt(sw,side,i).map(q=>q.mesh.parent?.visible?q:q.adaptive?.mesh.parent?.visible&&(q.adaptive.factors?.[i-q.start]??0)>.3?q.adaptive:null).find(q=>q&&q.geo?.attributes?.position&&q.n===25);","const a=snowSectionsAt(sw,side,i).map(q=>q.mesh.parent?.visible?q:q.adaptive?.mesh.parent?.visible&&(q.adaptive.factors?.[i-q.start]??0)>.3?q.adaptive:null).find(q=>q&&q.geo?.attributes?.position&&q.n===25);")
+
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
