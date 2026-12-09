@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - name: Prepare original browser game
@@ -94,9 +94,10 @@ jobs:
                 const button=page.locator('#play');
                 await button.scrollIntoViewIfNeeded();
                 console.log('Launch hit target:',await button.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {rect:[r.x,r.y,r.width,r.height],hit:hit?.id,disabled:el.disabled,viewport:[innerWidth,innerHeight],pointer:getComputedStyle(el).pointerEvents};}));
-                await button.tap({timeout:30000});
-                await page.waitForFunction(()=>window.__funnelEntered===true&&getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:45000});
-                await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:90000});
+                // Software WebGL on CI can delay input acknowledgement even after the real touch has entered the workshop.
+                await button.tap({timeout:120000});
+                await page.waitForFunction(()=>window.__funnelEntered===true&&getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:120000});
+                await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:120000});
                 console.log('PASS: engine loaded, touch Play opened workshop, 3D frames rendered',await page.evaluate(()=>window.funnelRenderDiagnostics));
                 for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0]]){
                   const result=await page.evaluate(id=>window.__funnelTestModel(id),id);
