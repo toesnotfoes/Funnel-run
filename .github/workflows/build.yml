@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     outputs:
       ready: ${{ steps.source.outputs.ready }}
     steps:
@@ -52,14 +52,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: game/assets/original_pieces
-          key: funnel-original-art-v1-${{ hashFiles('tools/bake_original_art.cjs', 'game/migration/original_game.html') }}
+          key: funnel-original-art-v2-${{ hashFiles('tools/bake_original_art.cjs', 'game/migration/original_game.html') }}
       - name: Bake original HTML artwork into Godot GLB scenes
         id: art
         if: steps.source.outputs.ready == 'true' && steps.art_cache.outputs.cache-hit != 'true'
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 17
         run: |
-          npm install --no-save --prefix /tmp/funnel-art playwright@1.51.1 three@0.128.0
+          npm install --no-save --prefix /tmp/funnel-art playwright@1.51.1 three@0.128.0 gltfpack@1.3.0
           /tmp/funnel-art/node_modules/.bin/playwright install --with-deps chromium
           NODE_PATH=/tmp/funnel-art/node_modules node --check tools/bake_original_art.cjs
           NODE_PATH=/tmp/funnel-art/node_modules node tools/bake_original_art.cjs
