@@ -65,6 +65,30 @@ var dark_wood: StandardMaterial3D
 var cream: StandardMaterial3D
 var status_counter = 0.0
 var elapsed = 0.0
+const PLATFORM = Vector3(-7.3,5.0,0.0)
+var player = PLATFORM
+var view_yaw = 0.0
+var view_pitch = -0.19
+var flying = false
+var movement = Vector2.ZERO
+var joy_pad: Panel
+var joy_knob: Panel
+var joy_touch = -1
+var joy_mouse = false
+var roll_button: Button
+var roll_held = false
+var roll_charge = 0.0
+var launch_power = 0.35
+var launch_aim = 0.0
+var launch_z = 0.0
+var launch_serial = 0
+var height_axis = 0.0
+var more_panel: Control
+var ride_look = Vector3.RIGHT
+var smooth_visuals: Dictionary = {}
+var category_tabs: HBoxContainer
+var category_buttons: Array[Button] = []
+var launch_lane_mat: StandardMaterial3D
 
 func vector(a: Array) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
@@ -90,7 +114,8 @@ func _ready() -> void:
 	rod_mesh.height = 1.0
 	rod_mesh.radial_segments = 10
 	snow_mat = material(Color("eeeae4"), 0.95)
-	timber = material(Color("855539"))
+	timber = material(Color("855539"),0.67)
+	launch_lane_mat = material(Color("c89458"),0.38,0.04)
 	stone_mat = material(Color("938b81"),0.92)
 	mortar_mat = material(Color("67635c"),0.96)
 	brass = material(Color("c6a66b"), 0.32, 0.65)
@@ -125,15 +150,18 @@ func setup_room() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("171a24")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("c9c0b7")
-	env.ambient_light_energy = 0.45
+	env.ambient_light_color = Color("e0c8b4")
+	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.04
 	world.environment = env
 	add_child(world)
 	var light = DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-48,-25,0)
-	light.light_color = Color("ffe1b5")
-	light.light_energy = 0.78
+	light.light_color = Color("ffe7cc")
+	light.light_energy = 0.72
+	light.directional_shadow_max_distance = 24.0
+	light.shadow_bias = 0.045
 	light.shadow_enabled = true
 	add_child(light)
 	var floor_body = StaticBody3D.new()
@@ -164,19 +192,12 @@ func setup_room() -> void:
 	for x in [-7.0,3.0,10.0]:
 		var glow = OmniLight3D.new()
 		glow.light_color = Color("ffd4a1")
-		glow.light_energy = 1.2
-		glow.omni_range = 13.0
+		glow.light_energy = 1.7
+		glow.omni_range = 12.0
 		glow.shadow_enabled = false
 		add_child(glow)
 		glow.position = Vector3(x,8.0,2.5)
-	# Platform at the launch socket rather than a marble suspended in empty space.
-	box(self,Vector3(-4.5,4.74,0),Vector3(3.0,0.36,2.6),timber)
-	box(self,Vector3(-4.5,4.94,0),Vector3(3.0,0.06,2.6),snow_mat)
-	for z in [-1.05,1.05]:
-		for x in [-5.7,-3.3]:
-			box(self,Vector3(x,2.35,z),Vector3(0.22,4.7,0.22),timber)
-		box(self,Vector3(-4.5,4.15,z),Vector3(2.7,0.19,0.15),dark_wood)
-		lantern_post(self,Vector3(-5.7,4.98,z))
+	make_launch_platform()
 	var shape = BoxShape3D.new()
 	shape.size = Vector3(100,0.4,100)
 	var collider = CollisionShape3D.new()
@@ -189,6 +210,58 @@ func setup_room() -> void:
 	camera.position = Vector3(-4,7,8)
 	camera.current = true
 	add_child(camera)
+
+func solid_box(parent: Node3D, pos: Vector3, dimensions: Vector3, mat: Material, angle: float = 0.0) -> void:
+	var body = StaticBody3D.new()
+	parent.add_child(body)
+	body.position = pos
+	body.rotation.y = angle
+	box(body,Vector3.ZERO,dimensions,mat)
+	var shape = BoxShape3D.new()
+	shape.size = dimensions
+	var col = CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	var surface = PhysicsMaterial.new()
+	surface.friction = 0.10
+	body.physics_material_override = surface
+
+func make_launch_platform() -> void:
+	var stage = Node3D.new()
+	stage.name = "Christmas rolling platform"
+	add_child(stage)
+	box(stage,Vector3(-6.0,4.68,0),Vector3(6.0,0.34,4.5),timber)
+	for x in [-8.7,-6.0,-3.35]:
+		for z in [-2.05,2.05]:
+			box(stage,Vector3(x,2.3,z),Vector3(0.25,4.6,0.25),dark_wood)
+			box(stage,Vector3(x,0.13,z),Vector3(0.48,0.26,0.48),stone_mat)
+			lantern_post(stage,Vector3(x,4.95,z))
+	for z in [-2.0,2.0]:
+		box(stage,Vector3(-6.0,4.45,z),Vector3(5.8,0.14,0.18),dark_wood)
+		for i in range(17):
+			var x = -8.65+i*0.33
+			box(stage,Vector3(x,5.22,z),Vector3(0.06,0.48,0.06),timber)
+			sphere(stage,Vector3(x,5.47,z),Vector3.ONE*0.075,[red,warm,green][i%3])
+		box(stage,Vector3(-6.0,5.48,z),Vector3(5.9,0.08,0.08),timber)
+		box(stage,Vector3(-6.0,4.90,z*0.83),Vector3(5.9,0.12,0.48),snow_mat)
+	# The original-style horizontal rolling lane and tapered track entrance.
+	solid_box(stage,Vector3(-5.83,4.97,0),Vector3(5.66,0.06,1.62),launch_lane_mat)
+	for side in [-1.0,1.0]:
+		solid_box(stage,Vector3(-6.72,5.13,side*0.81),Vector3(3.88,0.26,0.07),timber)
+		var a = Vector3(-4.79,5.13,side*0.81)
+		var b = Vector3(-3.0,5.13,side*0.28)
+		var d = b-a
+		solid_box(stage,(a+b)*0.5,Vector3(d.length(),0.26,0.07),timber,atan2(-d.z,d.x))
+		for i in range(6):
+			var x = -8.32+i*0.62
+			box(stage,Vector3(x,4.94,side*1.15),Vector3(0.44,0.04,0.36),dark_wood)
+			food(stage,["cookie","ginger-bread","croissant","chocolate","muffin","loaf"][i],Vector3(x,4.97,side*1.15),0.20)
+	var lamp = OmniLight3D.new()
+	lamp.light_color = Color("ffcf90")
+	lamp.light_energy = 0.95
+	lamp.omni_range = 6.5
+	stage.add_child(lamp)
+	lamp.position = Vector3(-5.4,7.4,0)
 
 func box(parent: Node3D, p: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
 	var m = MeshInstance3D.new()
@@ -211,104 +284,236 @@ func sphere(parent: Node3D, p: Vector3, size: Vector3, mat: Material) -> MeshIns
 func setup_ui() -> void:
 	var layer = CanvasLayer.new()
 	add_child(layer)
-	var margin = MarginContainer.new()
-	ui_root = margin
-	margin.theme = festive_theme()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(margin)
-	var column = VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(column)
-	var title = Label.new()
-	title.text = "FUNNEL RUN • CHRISTMAS VILLAGE"
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color("ffe2b3"))
-	column.add_child(title)
+	var root = Control.new()
+	layer.add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = festive_theme()
+	ui_root = root
+	var top = VBoxContainer.new()
+	root.add_child(top)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 12
+	top.offset_right = -12
+	top.offset_top = 12
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var scroll = ScrollContainer.new()
+	scroll.custom_minimum_size.y = 54
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	top.add_child(scroll)
+	category_tabs = HBoxContainer.new()
+	scroll.add_child(category_tabs)
+	category_picker = OptionButton.new()
+	root.add_child(category_picker)
+	category_picker.hide()
+	for i in range(CATEGORIES.size()):
+		category_picker.add_item(CATEGORIES[i])
+		var tab = Button.new()
+		tab.text = CATEGORIES[i]
+		tab.custom_minimum_size = Vector2(108,48)
+		tab.toggle_mode = true
+		category_tabs.add_child(tab)
+		category_buttons.append(tab)
+		tab.pressed.connect(select_category.bind(i))
+	category_buttons[1].button_pressed = true
+	category_picker.select(1)
+	search_box = LineEdit.new()
+	search_box.placeholder_text = "Search the track library"
+	search_box.custom_minimum_size.y = 40
+	top.add_child(search_box)
+	var pick_row = HBoxContainer.new()
+	top.add_child(pick_row)
+	add_button(pick_row,"‹",func(): next_piece(-1))
+	chooser = OptionButton.new()
+	chooser.custom_minimum_size = Vector2(0,58)
+	chooser.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chooser.fit_to_longest_item = false
+	chooser.add_theme_font_size_override("font_size",18)
+	pick_row.add_child(chooser)
+	add_button(pick_row,"›",func(): next_piece(1))
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(status)
-	category_picker = OptionButton.new()
-	category_picker.custom_minimum_size.y = 44
-	for label in CATEGORIES:
-		category_picker.add_item(label)
-	column.add_child(category_picker)
-	search_box = LineEdit.new()
-	search_box.placeholder_text = "Find a track or attraction"
-	search_box.custom_minimum_size.y = 44
-	column.add_child(search_box)
-	chooser = OptionButton.new()
-	chooser.custom_minimum_size.y = 54
-	chooser.fit_to_longest_item = false
-	chooser.add_theme_font_size_override("font_size", 17)
-	column.add_child(chooser)
-	category_picker.item_selected.connect(func(_i): refresh_catalogue())
+	status.add_theme_font_size_override("font_size",17)
+	var info = PanelContainer.new()
+	info.add_child(status)
+	top.add_child(info)
+	var hud_style = StyleBoxFlat.new()
+	hud_style.bg_color = Color(0.065,0.16,0.12,0.89)
+	hud_style.border_color = Color("c9ad78")
+	hud_style.set_border_width_all(2)
+	hud_style.set_corner_radius_all(14)
+	hud_style.content_margin_left = 12
+	hud_style.content_margin_right = 12
+	info.add_theme_stylebox_override("panel",hud_style)
 	search_box.text_changed.connect(func(_s): refresh_catalogue())
 	chooser.item_selected.connect(func(_i): preview_dirty = true)
 	refresh_catalogue()
-	var build_row = HBoxContainer.new()
-	column.add_child(build_row)
-	add_button(build_row,"Place",place_selected)
-	add_button(build_row,"Undo",undo)
-	add_button(build_row,"Slope +",func(): adjust_slope(2.0))
-	add_button(build_row,"Slope −",func(): adjust_slope(-2.0))
-	var route_row = HBoxContainer.new()
-	column.add_child(route_row)
-	add_button(route_row,"Next exit",cycle_port)
-	add_button(route_row,"New track",new_track)
-	add_button(route_row,"Marble / Gift",toggle_presents)
-	add_button(route_row,"Auto",toggle_auto)
-	var spacer = Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(spacer)
-	var camera_row = HBoxContainer.new()
-	column.add_child(camera_row)
-	add_button(camera_row,"Zoom +",func(): distance = maxf(2.2,distance-1.2))
-	add_button(camera_row,"Zoom −",func(): distance = minf(35.0,distance+1.2))
-	add_button(camera_row,"Camera",cycle_camera)
-	add_button(camera_row,"Pan",func():
-		pan_mode = not pan_mode
-		camera_mode = 0)
-	var move_row = HBoxContainer.new()
-	column.add_child(move_row)
-	add_button(move_row,"Platform",func():
-		focus = Vector3(-3,5,0)
-		camera_mode = 0)
-	add_button(move_row,"↑",func():
-		focus.y += 0.65
-		camera_mode = 0)
-	add_button(move_row,"↓",func():
-		focus.y -= 0.65
-		camera_mode = 0)
-	var save_row = HBoxContainer.new()
-	column.add_child(save_row)
-	add_button(save_row,"Save",save_layout)
-	add_button(save_row,"Load",func(): restore_layout())
-	var row = HBoxContainer.new()
-	column.add_child(row)
-	add_button(row,"Roll",func(): launch(1))
-	add_button(row,"Roll 16",func(): launch(16))
-	add_button(row,"Clear",clear_marbles)
-	add_button(row,"Reset",reset_layout)
+	var bottom = HBoxContainer.new()
+	root.add_child(bottom)
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_top = -294
+	bottom.offset_bottom = -14
+	bottom.offset_left = 15
+	bottom.offset_right = -15
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var left = VBoxContainer.new()
+	left.custom_minimum_size.x = 178
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(left)
+	add_button(left,"Platform",go_platform)
+	var height_row = HBoxContainer.new()
+	left.add_child(height_row)
+	var up = add_button(height_row,"↑",func(): pass)
+	var down = add_button(height_row,"↓",func(): pass)
+	up.button_down.connect(func(): height_axis = 1.0; flying = true)
+	up.button_up.connect(func(): height_axis = 0.0)
+	down.button_down.connect(func(): height_axis = -1.0; flying = true)
+	down.button_up.connect(func(): height_axis = 0.0)
+	joy_pad = Panel.new()
+	joy_pad.custom_minimum_size = Vector2(170,170)
+	joy_pad.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	left.add_child(joy_pad)
+	var pad_style = StyleBoxFlat.new()
+	pad_style.bg_color = Color(0.07,0.17,0.13,0.76)
+	pad_style.border_color = Color("8d9876")
+	pad_style.set_border_width_all(2)
+	pad_style.set_corner_radius_all(90)
+	joy_pad.add_theme_stylebox_override("panel",pad_style)
+	joy_knob = Panel.new()
+	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_knob.size = Vector2(66,66)
+	joy_pad.add_child(joy_knob)
+	var knob_style = StyleBoxFlat.new()
+	knob_style.bg_color = Color("d7b77f")
+	knob_style.set_corner_radius_all(40)
+	joy_knob.add_theme_stylebox_override("panel",knob_style)
+	joy_knob.position = Vector2(52,52)
+	joy_pad.gui_input.connect(joystick_input)
+	var gap = Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(gap)
+	var right = VBoxContainer.new()
+	right.custom_minimum_size.x = 315
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(right)
+	var first_row = HBoxContainer.new()
+	right.add_child(first_row)
+	add_button(first_row,"New track",new_track)
+	add_button(first_row,"Next exit",cycle_port)
+	var mode_row = HBoxContainer.new()
+	right.add_child(mode_row)
+	add_button(mode_row,"Auto",toggle_auto)
+	add_button(mode_row,"Marbles / Gifts",toggle_presents)
+	var slopes = HBoxContainer.new()
+	right.add_child(slopes)
+	add_button(slopes,"Slope +",func(): adjust_slope(2.0))
+	add_button(slopes,"Slope −",func(): adjust_slope(-2.0))
+	var tools_row = HBoxContainer.new()
+	right.add_child(tools_row)
+	add_button(tools_row,"Camera",cycle_camera)
+	add_button(tools_row,"Stop",clear_marbles)
+	add_button(tools_row,"More",func(): more_panel.visible = not more_panel.visible)
+	var actions = HBoxContainer.new()
+	right.add_child(actions)
+	add_button(actions,"Undo",undo)
+	roll_button = add_button(actions,"Roll",func(): pass)
+	roll_button.button_down.connect(begin_roll)
+	roll_button.button_up.connect(end_roll)
+	var place = add_button(actions,"Place",place_selected)
+	for action in [roll_button,place]:
+		action.custom_minimum_size.y = 74
+		var action_style = StyleBoxFlat.new()
+		action_style.bg_color = Color("ab344b") if action == place else Color("367451")
+		action_style.border_color = Color("e0bd83")
+		action_style.set_border_width_all(3)
+		action_style.set_corner_radius_all(33)
+		action.add_theme_stylebox_override("normal",action_style)
+	more_panel = VBoxContainer.new()
+	root.add_child(more_panel)
+	more_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	more_panel.offset_left = -218
+	more_panel.offset_right = -15
+	more_panel.offset_top = -140
+	add_button(more_panel,"Roll all 16",func(): launch(16))
+	add_button(more_panel,"Save layout",save_layout)
+	add_button(more_panel,"Load layout",func(): restore_layout())
+	add_button(more_panel,"Aim at track",focus_port)
+	add_button(more_panel,"Hide controls",func(): root.hide())
+	more_panel.hide()
 	ui_toggle = Button.new()
-	ui_toggle.text = "Hide UI"
+	layer.add_child(ui_toggle)
 	ui_toggle.theme = festive_theme()
+	ui_toggle.text = "Hide UI"
 	ui_toggle.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	ui_toggle.offset_left = -112
-	ui_toggle.offset_right = -7
-	ui_toggle.offset_top = 4
-	ui_toggle.offset_bottom = 40
-	ui_toggle.add_theme_font_size_override("font_size",16)
-	layer.add_child(ui_toggle)
+	ui_toggle.offset_right = -8
+	ui_toggle.offset_top = 218
+	ui_toggle.offset_bottom = 259
 	ui_toggle.pressed.connect(func():
-		margin.visible = not margin.visible
-		ui_toggle.text = "Hide UI" if margin.visible else "Show UI")
+		root.visible = not root.visible
+		ui_toggle.text = "Hide UI" if root.visible else "Show UI")
 
+func select_category(index: int) -> void:
+	category_picker.select(index)
+	for i in range(category_buttons.size()):
+		category_buttons[i].set_pressed_no_signal(i == index)
+	refresh_catalogue()
+
+func next_piece(direction: int) -> void:
+	if chooser.item_count == 0:
+		return
+	chooser.select(posmod(chooser.selected+direction,chooser.item_count))
+	preview_dirty = true
+
+func joystick_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and joy_touch == -1:
+			joy_touch = event.index
+			set_joystick(event.position)
+		elif not event.pressed and event.index == joy_touch:
+			joy_touch = -1
+			set_joystick(joy_pad.size*0.5)
+	elif event is InputEventScreenDrag and event.index == joy_touch:
+		set_joystick(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and joy_touch == -1:
+		joy_mouse = event.pressed
+		set_joystick(event.position if event.pressed else joy_pad.size*0.5)
+	elif event is InputEventMouseMotion and joy_mouse:
+		set_joystick(event.position)
+
+func set_joystick(p: Vector2) -> void:
+	var center = joy_pad.size*0.5
+	var offset = (p-center).limit_length(50.0)
+	movement = offset/50.0
+	joy_knob.position = center+offset-joy_knob.size*0.5
+
+func go_platform() -> void:
+	camera_mode = 0
+	player = PLATFORM
+	view_yaw = 0.0
+	view_pitch = -0.19
+	flying = false
+	movement = Vector2.ZERO
+	if is_instance_valid(joy_pad):
+		set_joystick(joy_pad.size*0.5)
+
+func begin_roll() -> void:
+	if flying or player.x > -3.1 or camera_mode != 0:
+		go_platform()
+	roll_held = true
+	roll_charge = 0.0
+
+func end_roll() -> void:
+	if not roll_held:
+		return
+	roll_held = false
+	launch_power = clampf(roll_charge,0.10,1.0)
+	launch_aim = clampf(view_yaw,-0.50,0.50)
+	launch_z = clampf(player.z,-0.64,0.64)
+	if marbles.size() < 16:
+		spawn_payload()
+	update_status()
 
 func festive_theme() -> Theme:
 	var theme = Theme.new()
@@ -360,9 +565,10 @@ func load_route(id: String) -> Dictionary:
 		var old = cache_order.pop_front()
 		routes.erase(old)
 		mesh_cache.erase(old)
+		smooth_visuals.erase(old)
 	return data
 
-func add_button(parent: Control, label: String, action: Callable) -> void:
+func add_button(parent: Control, label: String, action: Callable) -> Button:
 	var b = Button.new()
 	b.text = label
 	b.custom_minimum_size.y = 58
@@ -370,6 +576,7 @@ func add_button(parent: Control, label: String, action: Callable) -> void:
 	b.add_theme_font_size_override("font_size", 18)
 	parent.add_child(b)
 	b.pressed.connect(action)
+	return b
 
 func adjust_slope(degrees: float) -> void:
 	selected_pitch_offset = clampf(selected_pitch_offset + deg_to_rad(degrees), -0.25, 0.25)
@@ -379,7 +586,8 @@ func update_status() -> void:
 	if not is_instance_valid(status):
 		return
 	preview_dirty = true
-	status.text = "%d pieces • %d rolling • %d delivered • %s • Auto %s\nExit %d/%d • slope %+.0f° • * provisional mechanism" % [pieces.size(),marbles.size(),delivered,"Gifts" if presents_mode else "Marbles","on" if auto_mode else "off",active_port+1 if not open_ports.is_empty() else 0,open_ports.size(),rad_to_deg(selected_pitch_offset)]
+	var selection = chooser.get_item_text(chooser.selected) if chooser.selected >= 0 else "Choose a piece"
+	status.text = "%s · Height %.1f m · Slope %+.0f°\n%d placed · %d rolling · %d delivered · %s · Auto %s" % [selection,player.y,rad_to_deg(selected_pitch_offset),pieces.size(),marbles.size(),delivered,"Gifts" if presents_mode else "Marbles","on" if auto_mode else "off"]
 
 func reset_layout() -> void:
 	clear_marbles()
@@ -401,12 +609,8 @@ func reset_layout() -> void:
 	for id in ["ramp","bakeryTube","curR","long","gingerHouse","mini"]:
 		place_route(id)
 	restoring = false
-	focus = Vector3(0,4.6,0)
-	distance = 7.4
-	orbit_yaw = -0.72
-	orbit_pitch = 0.38
+	go_platform()
 	follow = false
-	camera_mode = 0
 	save_layout()
 	update_status()
 
@@ -549,8 +753,11 @@ func place_route(id: String) -> void:
 	physics_mat.bounce = 0.03
 	body.physics_material_override = physics_mat
 	var has_original = attach_original_art(q,id)
+	var smooth = false
+	if not has_original:
+		smooth = attach_smooth_lane(q,id,data)
 	for pair in mesh_for(id,data):
-		if not has_original:
+		if not has_original and not smooth:
 			var instance = MeshInstance3D.new()
 			instance.mesh = pair[0]
 			q.add_child(instance)
@@ -580,6 +787,48 @@ func place_route(id: String) -> void:
 	if not restoring:
 		save_layout()
 	update_status()
+
+# A continuous rendered trough, independent of the coarse collision boxes.
+func attach_smooth_lane(q: Node3D, id: String, data: Dictionary) -> bool:
+	if data.get("rail",false) or data.get("glass",false) or data.has("bowl") or data.has("zone") or not data.has("path"):
+		return false
+	if not smooth_visuals.has(id):
+		var pts = data["path"]
+		if pts.size() < 2:
+			return false
+		var half_width = 0.28
+		var w = data.get("w",0.56)
+		if w is float or w is int:
+			half_width = clampf(float(w)*0.5,0.27,0.95)
+		var profile = [Vector2(-half_width-0.035,0.31),Vector2(-half_width,0.31),Vector2(-half_width+0.035,0.15),Vector2(-half_width+0.075,0.025),Vector2(-half_width+0.13,0.0),Vector2(half_width-0.13,0.0),Vector2(half_width-0.075,0.025),Vector2(half_width-0.035,0.15),Vector2(half_width,0.31),Vector2(half_width+0.035,0.31)]
+		var st = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rows = []
+		for i in range(pts.size()):
+			var point = vector(pts[i])
+			var tangent = (vector(pts[mini(i+1,pts.size()-1)])-vector(pts[maxi(0,i-1)])).normalized()
+			var side = tangent.cross(Vector3.UP).normalized()
+			if side.length_squared() < 0.1:
+				return false
+			var normal = side.cross(tangent).normalized()
+			var row = []
+			for p in profile:
+				row.append(point+side*p.x+normal*p.y)
+			rows.append(row)
+		for i in range(rows.size()-1):
+			for j in range(profile.size()-1):
+				for v in [rows[i][j],rows[i+1][j],rows[i][j+1],rows[i+1][j],rows[i+1][j+1],rows[i][j+1]]:
+					st.add_vertex(v)
+		st.index()
+		st.generate_normals()
+		var lane_mat = material(Color.hex((int(data["color"]) << 8)|255).lerp(Color("a88055"),0.12),0.42,0.06)
+		lane_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		st.set_material(lane_mat)
+		smooth_visuals[id] = st.commit()
+	var mesh = MeshInstance3D.new()
+	mesh.mesh = smooth_visuals[id]
+	q.add_child(mesh)
+	return true
 
 func attach_original_art(q: Node3D, id: String) -> bool:
 	if not original_art.has(id):
@@ -949,6 +1198,10 @@ func launch(count: int) -> void:
 	if pieces.is_empty():
 		return
 	clear_marbles()
+	go_platform()
+	launch_power = 0.42
+	launch_aim = 0.0
+	launch_z = 0.0
 	launch_remaining = count
 	launch_delay = 0.0
 	spawn_payload()
@@ -957,9 +1210,8 @@ func launch(count: int) -> void:
 	update_status()
 
 func spawn_payload() -> void:
-	if pieces.is_empty():
+	if marbles.size() >= 16:
 		return
-	var first = pieces[0]
 	var b = RigidBody3D.new()
 	b.mass = 0.1
 	b.continuous_cd = true
@@ -968,7 +1220,11 @@ func spawn_payload() -> void:
 	pm.bounce = 0.12
 	b.physics_material_override = pm
 	add_child(b)
-	b.global_position = first.to_global(Vector3(0.22,RADIUS+0.08,0))
+	var z = launch_z
+	if launch_remaining > 0:
+		z = clampf(z+float(posmod(launch_serial,5)-2)*0.055,-0.64,0.64)
+	launch_serial += 1
+	b.global_position = Vector3(-7.60,5.0+RADIUS+0.015,z)
 	var col = CollisionShape3D.new()
 	var color = [Color("b73444"),Color("4b9678"),Color("c3a261"),Color("699cbb")][marbles.size()%4]
 	var payload_mat = material(color,0.20 if not presents_mode else 0.65,0.20)
@@ -985,7 +1241,12 @@ func spawn_payload() -> void:
 		col.shape = shape
 		sphere(b,Vector3.ZERO,Vector3.ONE*RADIUS*2.0,payload_mat)
 	b.add_child(col)
-	b.linear_velocity = first.global_basis.x.normalized()*1.9
+	var direction = Vector3(cos(launch_aim),0,sin(launch_aim))
+	var power = clampf(launch_power,0.0,1.0)
+	var speed = 3.2+4.8*power*power*(3.0-2.0*power)
+	b.linear_velocity = direction*speed
+	if not presents_mode:
+		b.angular_velocity = Vector3.UP.cross(direction)*speed/RADIUS
 	marbles.append(b)
 
 func clear_marbles() -> void:
@@ -998,7 +1259,13 @@ func clear_marbles() -> void:
 
 func focus_port() -> void:
 	if not open_ports.is_empty():
-		focus = open_ports[active_port].origin
+		var socket = open_ports[active_port]
+		var direction = socket.basis.x.normalized()
+		player = socket.origin-direction*1.65+Vector3.UP*0.12
+		view_yaw = atan2(direction.z,direction.x)
+		view_pitch = -0.16
+		flying = true
+		camera_mode = 0
 
 func cycle_port() -> void:
 	if open_ports.is_empty():
@@ -1067,19 +1334,13 @@ func add_route_trigger(q: Node3D, id: String, data: Dictionary) -> void:
 				body.apply_central_impulse(direction*(target-speed)*body.mass))
 
 func drag_view(relative: Vector2) -> void:
-	if pan_mode:
-		var horizontal = Vector3(cos(orbit_yaw),0,sin(orbit_yaw))
-		var right = horizontal.cross(Vector3.UP)
-		focus += right*relative.x*distance*0.0018
-		focus += horizontal*relative.y*distance*0.0018
-	else:
-		orbit_yaw -= relative.x*0.006
-		orbit_pitch = clampf(orbit_pitch+relative.y*0.005,0.08,1.35)
+	view_yaw += relative.x*0.0045
+	view_pitch = clampf(view_pitch-relative.y*0.0045,-1.35,1.35)
 	follow = false
 	camera_mode = 0
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventScreenDrag:
+	if event is InputEventScreenDrag and event.index != joy_touch:
 		drag_view(event.relative)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer_down = event.pressed
@@ -1088,6 +1349,28 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	if roll_held:
+		roll_charge = minf(1.0,roll_charge+delta*0.8)
+		roll_button.text = "%d%%" % int(roll_charge*100.0)
+	elif is_instance_valid(roll_button):
+		roll_button.text = "Roll"
+	if camera_mode == 0:
+		var direction = Vector3(cos(view_yaw),0,sin(view_yaw))
+		var right = direction.cross(Vector3.UP)
+		var move = movement
+		if Input.is_physical_key_pressed(KEY_W): move.y -= 1.0
+		if Input.is_physical_key_pressed(KEY_S): move.y += 1.0
+		if Input.is_physical_key_pressed(KEY_A): move.x -= 1.0
+		if Input.is_physical_key_pressed(KEY_D): move.x += 1.0
+		player += (right*move.x-direction*move.y).limit_length(1.0)*delta*(2.8 if flying else 3.8)
+		if player.x < -8.8 or player.x > -3.15 or absf(player.z)>2.05:
+			flying = true
+		if flying:
+			player.y = clampf(player.y+height_axis*delta*2.4,0.25,16.0)
+		else:
+			player.y = 5.0
+		player.x = clampf(player.x,-14.0,14.0)
+		player.z = clampf(player.z,-13.5,13.5)
 	if preview_dirty:
 		update_preview()
 	if is_instance_valid(ghost):
@@ -1131,21 +1414,22 @@ func _process(delta: float) -> void:
 		elif camera_mode == 3:
 			view = pos - ride_direction*0.9 + Vector3.UP*3.0
 			target = pos + ride_direction*0.9
-		var weight = 1.0-exp(-delta*10.0)
+		var weight = 1.0-exp(-delta*9.0)
 		camera.position = camera.position.lerp(view,weight)
-		if camera.position.distance_to(target) > 0.05:
-			camera.look_at(target)
-		focus = pos
+		var desired_look = (target-camera.position).normalized()
+		if desired_look.length_squared() > 0.01:
+			ride_look = ride_look.lerp(desired_look,1.0-exp(-delta*7.0)).normalized()
+			if absf(ride_look.dot(Vector3.UP)) < 0.998:
+				camera.look_at(camera.position+ride_look)
 		return
-	var offset = Vector3(cos(orbit_yaw)*cos(orbit_pitch),sin(orbit_pitch),sin(orbit_yaw)*cos(orbit_pitch))*distance
-	camera.position = camera.position.lerp(focus+offset,1.0-exp(-delta*8.0))
-	if camera.position.distance_to(focus) > 0.1:
-		camera.look_at(focus)
+	var direction = Vector3(cos(view_yaw)*cos(view_pitch),sin(view_pitch),sin(view_yaw)*cos(view_pitch))
+	camera.position = camera.position.lerp(player+Vector3.UP*0.92,1.0-exp(-delta*16.0))
+	camera.look_at(camera.position+direction)
 
 func cycle_camera() -> void:
 	camera_mode = (camera_mode+1)%4
 	follow = camera_mode != 0
-	status.text = "Camera: " + ["Orbit", "Chase", "Onboard", "Overhead"][camera_mode]
+	status.text = "Camera: " + ["Walk / Fly", "Follow", "Onboard", "Overhead"][camera_mode]
 
 func save_layout() -> void:
 	if restoring:
