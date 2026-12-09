@@ -85,6 +85,8 @@ var launch_serial = 0
 var height_axis = 0.0
 var more_panel: Control
 var ride_look = Vector3.RIGHT
+var guide_direction = Vector3.RIGHT
+var guide_clock = 0.0
 var smooth_visuals: Dictionary = {}
 var category_tabs: HBoxContainer
 var category_buttons: Array[Button] = []
@@ -323,14 +325,18 @@ func setup_ui() -> void:
 	top.add_child(search_box)
 	var pick_row = HBoxContainer.new()
 	top.add_child(pick_row)
-	add_button(pick_row,"‹",func(): next_piece(-1))
+	var previous = add_button(pick_row,"‹",func(): next_piece(-1))
+	previous.size_flags_horizontal = Control.SIZE_FILL
+	previous.custom_minimum_size.x = 55
 	chooser = OptionButton.new()
 	chooser.custom_minimum_size = Vector2(0,58)
 	chooser.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chooser.fit_to_longest_item = false
 	chooser.add_theme_font_size_override("font_size",18)
 	pick_row.add_child(chooser)
-	add_button(pick_row,"›",func(): next_piece(1))
+	var next = add_button(pick_row,"›",func(): next_piece(1))
+	next.size_flags_horizontal = Control.SIZE_FILL
+	next.custom_minimum_size.x = 55
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_font_size_override("font_size",17)
@@ -365,9 +371,13 @@ func setup_ui() -> void:
 	left.add_child(height_row)
 	var up = add_button(height_row,"↑",func(): pass)
 	var down = add_button(height_row,"↓",func(): pass)
-	up.button_down.connect(func(): height_axis = 1.0; flying = true)
+	up.button_down.connect(func():
+		height_axis = 1.0
+		flying = true)
 	up.button_up.connect(func(): height_axis = 0.0)
-	down.button_down.connect(func(): height_axis = -1.0; flying = true)
+	down.button_down.connect(func():
+		height_axis = -1.0
+		flying = true)
 	down.button_up.connect(func(): height_axis = 0.0)
 	joy_pad = Panel.new()
 	joy_pad.custom_minimum_size = Vector2(170,170)
@@ -439,7 +449,6 @@ func setup_ui() -> void:
 	add_button(more_panel,"Save layout",save_layout)
 	add_button(more_panel,"Load layout",func(): restore_layout())
 	add_button(more_panel,"Aim at track",focus_port)
-	add_button(more_panel,"Hide controls",func(): root.hide())
 	more_panel.hide()
 	ui_toggle = Button.new()
 	layer.add_child(ui_toggle)
@@ -764,6 +773,21 @@ func place_route(id: String) -> void:
 		var collider = CollisionShape3D.new()
 		collider.shape = pair[1]
 		body.add_child(collider)
+	var runs = data.get("runs",[])
+	var guide = []
+	if data.has("path"):
+		guide.append(data["path"])
+	for run in runs:
+		if run.has("path"):
+			guide.append(run["path"])
+	var guide_world = []
+	for route in guide:
+		var points = PackedVector3Array()
+		for pt in route:
+			points.append(q.to_global(vector(pt)))
+		if points.size() > 1:
+			guide_world.append(points)
+	q.set_meta("guide_world",guide_world)
 	pieces.append(q)
 	layout_ids.append(id)
 	layout_slopes.append(selected_pitch_offset)
@@ -1246,7 +1270,7 @@ func spawn_payload() -> void:
 	var speed = 3.2+4.8*power*power*(3.0-2.0*power)
 	b.linear_velocity = direction*speed
 	if not presents_mode:
-		b.angular_velocity = Vector3.UP.cross(direction)*speed/RADIUS
+		b.angular_velocity = direction.cross(Vector3.UP)*speed/RADIUS
 	marbles.append(b)
 
 func clear_marbles() -> void:
@@ -1347,6 +1371,35 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and pointer_down:
 		drag_view(event.relative)
 
+func route_heading(pos: Vector3, velocity: Vector3) -> Vector3:
+	var best = 0.49
+	var fallback = Vector3(velocity.x,0,velocity.z).normalized()
+	var direction = fallback if fallback.length_squared()>0.01 else ride_direction
+	for piece in pieces:
+		if not is_instance_valid(piece):
+			continue
+		for pts in piece.get_meta("guide_world",[]):
+			var count = pts.size()
+			var stride = maxi(1,int(count/140))
+			for i in range(0,count-1,stride):
+				var a = pts[i]
+				var b = pts[mini(count-1,i+stride)]
+				var v = b-a
+				if v.length_squared()<0.000001:
+					continue
+				var u = clampf((pos-a).dot(v)/v.length_squared(),0.0,1.0)
+				var near = a+v*u
+				var dist = pos.distance_squared_to(near)
+				if dist < best:
+					var forward = pts[mini(count-1,i+stride*3)]-pts[maxi(0,i-stride)]
+					forward.y = 0.0
+					if forward.length_squared()>0.001:
+						best = dist
+						direction = forward.normalized()
+						if fallback.length_squared()>0.01 and direction.dot(fallback)<-0.4:
+							direction = -direction
+	return direction
+
 func _process(delta: float) -> void:
 	elapsed += delta
 	if roll_held:
@@ -1401,8 +1454,12 @@ func _process(delta: float) -> void:
 		var pos = marble.global_position
 		var velocity = marble.linear_velocity
 		var horizontal = Vector3(velocity.x, 0.0, velocity.z)
+		guide_clock -= delta
+		if guide_clock <= 0.0:
+			guide_clock = 0.11
+			guide_direction = route_heading(pos,velocity)
 		if horizontal.length() > 0.25:
-			var desired = horizontal.normalized()
+			var desired = guide_direction
 			var blended = ride_direction.lerp(desired, 1.0-exp(-delta*5.0))
 			if blended.length_squared() > 0.001:
 				ride_direction = blended.normalized()
@@ -1428,6 +1485,7 @@ func _process(delta: float) -> void:
 
 func cycle_camera() -> void:
 	camera_mode = (camera_mode+1)%4
+	guide_clock = 0.0
 	follow = camera_mode != 0
 	status.text = "Camera: " + ["Walk / Fly", "Follow", "Onboard", "Overhead"][camera_mode]
 
@@ -1484,8 +1542,7 @@ func restore_layout() -> bool:
 		place_route(str(ids[i]))
 	restoring = false
 	selected_pitch_offset = 0.0
-	focus_port()
-	camera_mode = 0
+	go_platform()
 	follow = false
 	update_status()
 	return true
