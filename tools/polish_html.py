@@ -71,5 +71,17 @@ replace("$('play').onclick=()=>{$('start').style.display='none';playing=true;msg
 replace('</style>', '</style>',) if False else None
 s = s.replace('</head>', '<style>#start{touch-action:pan-y;overscroll-behavior:contain}#start button,#start summary{touch-action:manipulation}#play{position:relative;z-index:2;cursor:pointer;min-height:56px}</style></head>', 1)
 
+
+# Put the primary action above the lengthy help text, with a visible loading state.
+m = re.search(r'<button id="play" disabled>.*?</button><p id="bootStatus"[^>]*>.*?</p>', s, re.S)
+if not m:
+    raise SystemExit("Missing workshop launch controls")
+launch = m.group(0)
+s = s[:m.start()] + s[m.end():]
+anchor = '</i>\n<div class="chips">'
+replace(anchor, '</i>\n' + launch + '\n<div class="chips">')
+s = s.replace('>Enter workshop<', '>Enter workshop<')
+s = s.replace('#start button,#start summary{touch-action:manipulation}', '#start button,#start summary{touch-action:manipulation}#start .card{width:100%;max-width:470px}#start #play:not(:disabled){background:#ac3244;color:#fff4dc;border:1px solid #e7c48b;box-shadow:0 4px 20px #0006}#start #play:disabled{opacity:.75}#bootStatus{min-height:1.4em}')
+
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
