@@ -12,7 +12,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     outputs:
       ready: ${{ steps.source.outputs.ready }}
     steps:
@@ -45,6 +46,33 @@ jobs:
           mkdir -p site
           cp game/migration/original_game.html site/original.html
           touch site/.nojekyll
+      - name: Restore original Christmas artwork cache
+        id: art_cache
+        if: steps.source.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: game/assets/original_pieces
+          key: funnel-original-art-v1-${{ hashFiles('tools/bake_original_art.cjs', 'game/migration/original_game.html') }}
+      - name: Bake original HTML artwork into Godot GLB scenes
+        id: art
+        if: steps.source.outputs.ready == 'true' && steps.art_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          npm install --no-save --prefix /tmp/funnel-art playwright@1.51.1 three@0.128.0
+          /tmp/funnel-art/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/funnel-art/node_modules node --check tools/bake_original_art.cjs
+          NODE_PATH=/tmp/funnel-art/node_modules node tools/bake_original_art.cjs
+      - name: Record imported artwork inventory
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          if [ -f game/assets/original_pieces/manifest.json ]; then
+            cp game/assets/original_pieces/manifest.json site/original-art.json
+            python -c 'import json; d=json.load(open("site/original-art.json")); print("Original models baked:",len(d)); print(", ".join(d.keys()))'
+          else
+            echo '{}' > site/original-art.json
+            echo 'Original artwork unavailable; native fallback remains available.'
+          fi
       - name: Install Godot and export templates
         id: engine
         continue-on-error: true
