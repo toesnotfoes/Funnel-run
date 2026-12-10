@@ -290,7 +290,7 @@ release_panel=(
  '<div class="release-date">Built '+build_date+'</div>'
  '<details open><summary>What’s new</summary>'
  '<p><b>'+html_escape.escape(commit_title)+'</b></p>'
- '<ul><li>Sharper antialiased mobile rendering and adaptive resolution.</li>'
+ '<ul><li>New release panel with exact build ID and embedded asset inventory.</li>'
  '<li>Cleaner sightlines around featured attractions and real wide-track mounting hardware.</li>'
  '<li>Improved Cartman funnel clearance and clearer lobster-trap cabinet.</li>'
  '<li>Holiday Kit import now checks a creator-uploaded mirror and verifies archive contents.</li></ul>'
@@ -553,6 +553,8 @@ replace("sugarplumVignettes(type,g,def,gh,P0);if(D.cat!==5", "if(!g.userData.has
 replace("hide=q[0]>.42&&q[0]<2.90&&q[1]<.90&&Math.abs(q[2])<.75;", "hide=q[0]>.24&&q[0]<3.05&&q[1]<1.02&&Math.abs(q[2])<1.18;")
 replace("return q.glass?glassPhysics(q):iceContactGeometry(catContactGeometry(q))", "if(q.cman&&q.runs?.[0]){const run=q.runs[0],old=run.boxes;run.boxes=old.filter(b=>b.t!=='r'||Math.hypot(b.c[0]-q.bowl.c[0],b.c[2]-q.bowl.c[2])>q.bowl.rt+.13);const keep=new Set(run.boxes),removed=new Set(old.filter(b=>!keep.has(b)));q.boxes=q.boxes.filter(b=>!removed.has(b));}return q.glass?glassPhysics(q):iceContactGeometry(catContactGeometry(q))")
 replace("const glass=pm(0xbad9db,true,{opacity:gh?.20:.13,depthWrite:false,side:THREE.DoubleSide,roughness:.12})", "const glass=pm(0xbad9db,true,{opacity:gh?.20:def.harbourTrap?.035:.075,depthWrite:false,side:THREE.DoubleSide,roughness:.12})")
+
+replace("<li>New release panel with exact build ID and embedded asset inventory.</li>", "<li>Sharper antialiased mobile rendering and adaptive resolution.</li>")
 
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
