@@ -125,5 +125,113 @@ replace("  b(5,.60,.92,.18,.028,.22,.028);c(5,.60,.81,.18,.074,.025);s(7,.60,.78
 replace("  a.finish();\n  if(!gh){alpineSign(q,i?'PENDULUM RELEASE':'GRAND ESCAPEMENT'", "  // Fitted service panels, oil cups, winding key and machined fasteners on the cabinet faces.\n  for(const side of [-1,1]){const z=side*.925;for(const xx of [-.46,.46])for(const yy of [.12,.94])S(5,xx,yy,z,.027);\n   B(8,0,.12,z,.60,.13,.04);B(5,0,.18,z+side*.024,.51,.022,.025);\n   for(const xx of [-.33,.33]){C(5,xx,1.02,side*.72,.033,.10);S(4,xx,1.08,side*.72,.025);}\n  }\n  B(5,.39,.83,-.96,.13,.028,.045);B(5,.39,.83,-1.005,.035,.15,.025);\n  a.finish();\n  if(!gh){alpineSign(q,i?'PENDULUM RELEASE':'GRAND ESCAPEMENT'")
 replace("  a.finish();alpineSign(q,['CANDY FEED','PEPPERMINT PRESS','COOL & RELEASE'][i]", "  // Real production hardware: bolted feet, labeled inspection panel, pipework and batch trays.\n  for(const side of [-1,1]){const z=side*.93;for(const xx of [-.58,.58]){B(4,xx,-.075,z,.13,.07,.13);S(5,xx,-.03,z,.029);}\n   B(5,-.30,.18,z,.026,.19,.026);B(5,-.08,.26,z,.44,.027,.027);B(4,.14,.26,z,.08,.068,.065);\n   for(let j=0;j<4;j++)B(5,-.34+j*.11,.10,z,.026,.055,.018);\n  }\n  if(i===0){B(4,.47,.75,.72,.19,.13,.24);for(let j=0;j<4;j++)S(j%2?3:2,.47,.84,.63+j*.06,.033);}\n  if(i===1){B(4,.45,.85,.72,.23,.24,.16);B(7,.45,.89,.813,.15,.07,.014);for(const xx of [.39,.50])S(5,xx,.80,.813,.025);}\n  if(i===2){for(const z of [-.72,.72]){B(3,0,1.19,z,.65,.055,.28);B(5,0,1.23,z,.56,.022,.032);}}\n  a.finish();alpineSign(q,['CANDY FEED','PEPPERMINT PRESS','COOL & RELEASE'][i]")
 
+
+# Kenney Holiday Kit 2.0, CC0: convert a small subset of the real OBJ assets to
+# embedded geometry. No client fetch, external loader, or extra network dependency.
+# Source: https://kenney.nl/assets/holiday-kit
+import base64
+import io
+import json
+import posixpath
+import urllib.request
+import zipfile
+
+HOLIDAY_URL = "https://kenney.nl/media/pages/assets/holiday-kit/3976a6496a-1733923970/kenney_holiday-kit.zip"
+wanted_holiday = {"train-locomotive", "train-wagon", "nutcracker", "sled", "present-a-cube",
+                  "present-b-rectangle", "present-a-rectangle", "present-b-round", "tree-decorated-snow",
+                  "snowman-hat", "reindeer", "wreath-decorated"}
+holiday_data, holiday_images = {}, {}
+def import_holiday():
+    req = urllib.request.Request(HOLIDAY_URL, headers={"User-Agent":"Funnel Run asset build (CC0)"})
+    with urllib.request.urlopen(req, timeout=18) as response:
+        raw = response.read(12_000_001)
+    if len(raw)>12_000_000:
+        raise ValueError("Holiday archive too large")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        names=archive.namelist()
+        lookup={n.lower():n for n in names}
+        def relative(name, ref):
+            ref=ref.strip().strip('"').replace("\\","/")
+            key=posixpath.normpath(posixpath.join(posixpath.dirname(name),ref)).lower()
+            return lookup.get(key) or next((n for n in names if posixpath.basename(n).lower()==posixpath.basename(ref).lower()),None)
+        def asset_text(name):
+            return archive.read(name).decode("utf-8-sig",errors="replace")
+        for name in names:
+            stem=posixpath.basename(name).lower().removesuffix(".obj")
+            if not name.lower().endswith(".obj") or stem not in wanted_holiday:
+                continue
+            try:
+                verts, uv, normals, faces, materials = [], [], [], {}, {}
+                mat="default"
+                for line in asset_text(name).splitlines():
+                    vals=line.split()
+                    if not vals: continue
+                    key=vals[0]
+                    if key=="v": verts.append(tuple(map(float, vals[1:4])))
+                    elif key=="vt": uv.append(tuple(map(float, vals[1:3])))
+                    elif key=="vn": normals.append(tuple(map(float, vals[1:4])))
+                    elif key=="mtllib":
+                        mtl=relative(name," ".join(vals[1:]))
+                        if not mtl: continue
+                        for ml in asset_text(mtl).splitlines():
+                            mv=ml.split()
+                            if not mv: continue
+                            if mv[0]=="newmtl": mat=" ".join(mv[1:]); materials[mat]={"color":[1,1,1]}
+                            elif mv[0]=="Kd" and mat in materials: materials[mat]["color"]=list(map(float,mv[1:4]))
+                            elif mv[0]=="map_Kd" and mat in materials:
+                                tex=relative(mtl," ".join(mv[1:]))
+                                if tex and tex.lower().endswith((".png",".jpg",".jpeg")):
+                                    data=archive.read(tex)
+                                    if len(data)<500_000:
+                                        mime="image/png" if tex.lower().endswith(".png") else "image/jpeg"
+                                        holiday_images[tex]="data:"+mime+";base64,"+base64.b64encode(data).decode()
+                                        materials[mat]["texture"]=tex
+                        mat="default"
+                    elif key=="usemtl": mat=" ".join(vals[1:])
+                    elif key=="f" and len(vals)>=4:
+                        def ix(v, n):
+                            j=int(v); return j-1 if j>0 else n+j
+                        corners=[]
+                        for token in vals[1:]:
+                            parts=(token.split("/")+["",""])[:3]
+                            corners.append((ix(parts[0],len(verts)),ix(parts[1],len(uv)) if parts[1] else None,ix(parts[2],len(normals)) if parts[2] else None))
+                        for j in range(1,len(corners)-1):
+                            faces.setdefault(mat,[]).extend((corners[0],corners[j],corners[j+1]))
+                if not verts or not faces or sum(map(len,faces.values()))>24000: continue
+                lo=[min(v[k] for v in verts) for k in range(3)]
+                hi=[max(v[k] for v in verts) for k in range(3)]
+                width=max(hi[k]-lo[k] for k in range(3))
+                if width<=0: continue
+                center=[(hi[0]+lo[0])/2,lo[1],(hi[2]+lo[2])/2]
+                groups=[]
+                for material, corners in faces.items():
+                    p,t,n,indices,seen=[],[],[],[],{}
+                    for corner in corners:
+                        if corner not in seen:
+                            seen[corner]=len(seen)
+                            v,vt,vn=corner
+                            p.extend(round((verts[v][k]-center[k])/width,5) for k in range(3))
+                            t.extend(uv[vt] if vt is not None else (0,0))
+                            if vn is not None: n.extend(normals[vn])
+                        indices.append(seen[corner])
+                    props=materials.get(material,{"color":[.68,.34,.20]})
+                    groups.append({"p":p,"uv":t,"n":n if len(n)==len(p) else [],"ix":indices,**props})
+                holiday_data[stem]=groups
+            except (ValueError,IndexError,KeyError) as error:
+                print("Skipping malformed holiday OBJ",name,error)
+try:
+    import_holiday()
+except Exception as error:
+    print("::warning::Holiday asset import unavailable; retaining handcrafted fallback models: "+str(error))
+print("Kenney CC0 holiday models embedded:", ", ".join(sorted(holiday_data)) or "none (fallbacks)")
+
+replace("const kenneyFoodGeo=new Map(),kenneyFoodMat=new Map();", 'const holidayData='+json.dumps(holiday_data,separators=(',',':'))+';const holidayImages='+json.dumps(holiday_images,separators=(',',':'))+';\n'+"\nconst holidayGeoCache=new Map(),holidayTextureCache=new Map();\nfunction holidayMini(parent,id,x,y,z,size,yaw=0,heightMode=false){\n const data=holidayData[id];if(!data||!data.length)return null;\n let parts=holidayGeoCache.get(id);\n if(!parts){parts=data.map(a=>{\n  const geo=new THREE.BufferGeometry();\n  geo.setAttribute('position',new THREE.Float32BufferAttribute(a.p,3));\n  geo.setAttribute('uv',new THREE.Float32BufferAttribute(a.uv,2));geo.setIndex(a.ix);\n  if(a.n.length===a.p.length)geo.setAttribute('normal',new THREE.Float32BufferAttribute(a.n,3));else geo.computeVertexNormals();\n  geo.computeBoundingBox();geo.computeBoundingSphere();geo.userData.sharedFood=true;\n  let map=null;if(a.texture&&holidayImages[a.texture]){\n   map=holidayTextureCache.get(a.texture);if(!map){map=new THREE.TextureLoader().load(holidayImages[a.texture]);map.encoding=THREE.sRGBEncoding;holidayTextureCache.set(a.texture,map);}\n  }\n  const m=pm(0xffffff,false,{map,color:new THREE.Color(...a.color),roughness:/train|nutcracker/.test(id)?.40:.67,metalness:0,envMapIntensity:.28});\n  m.userData.noArtisanTexture=true;m.userData.sharedFood=true;return {geo,m};\n });holidayGeoCache.set(id,parts);}\n const q=new THREE.Group();q.name='Kenney Holiday Kit (CC0) - '+id;q.position.set(x,y,z);q.rotation.y=yaw;\n let scale=size;if(heightMode){const h=Math.max(...parts.map(p=>p.geo.boundingBox.max.y));if(h>.001)scale=size/h;}\n q.scale.setScalar(scale);for(const p of parts){const m=new THREE.Mesh(p.geo,p.m);m.receiveShadow=true;q.add(m);}parent.add(q);return q;\n}\n"+'\n'+"const kenneyFoodGeo=new Map(),kenneyFoodMat=new Map();")
+replace(" if(kind===0){ // Pull-along locomotive, wheel axles, boiler, cab and brass bell.", " const imported=holidayMini(model,kind===0?'train-locomotive':kind===1?'nutcracker':'sled',0,y,0,kind===1?.35:.36,PI/2);\n if(imported){ // The actual licensed model is mounted on the same display base.\n  B(5,0,y+.007,.15,.24,.018,.04);\n }else if(kind===0){ // Pull-along locomotive, wheel axles, boiler, cab and brass bell.")
+replace("  // Recognizable stock for each stage, stored on the rear shelf rather than in the bore.", "  if(!gh&&kind==='toys')holidayMini(q,job%2?'train-wagon':'train-locomotive',.42,.505,-.23,.16,PI/2);\n  if(!gh&&kind==='gifts')holidayMini(q,job%2?'present-b-round':'present-a-rectangle',.45,.505,-.23,.15,0);\n  // Recognizable stock for each stage, stored on the rear shelf rather than in the bore.")
+replace(" a.finish();alpineSign(model,label,0,.06,.34,.52);villageSnowApron(root,.66,.54,.024,-.05);", " // Maritime details remain within the existing grounded scene apron.\n if(/Halifax|Harbour|Wharf|Fisher|Leap|Trap/.test(type)){\n  for(const x of [-.39,.39]){B(0,x,.075,.28,.085,.15,.085);B(5,x,.154,.28,.105,.035,.105);for(let j=0;j<3;j++)B(3,x,.076+j*.022,.326,.09,.012,.015);}\n  for(let j=0;j<5;j++)B(8,-.34+j*.17,.11,-.31,.15,.035,.075);\n }else if(/Fundy|Tidal|Cabot|Highland|CapeBreton/.test(type)){\n  for(let j=0;j<5;j++){const x=-.40+j*.19;B(8,x,.024,.30,.15,.048,.09);B(3,x,.054,.30,.13,.014,.065);}\n  B(0,.40,.15,-.23,.035,.30,.035);B(2,.40,.32,-.23,.13,.055,.025);\n }else if(/Mahone|Church/.test(type)){\n  for(let j=0;j<5;j++)B(8,-.34+j*.17,.022,.26,.14,.043,.11);\n  for(const x of [-.43,.43]){B(0,x,.115,.30,.04,.23,.04);B(5,x,.24,.30,.065,.035,.065);}\n }else{\n  for(const x of [-.38,.38]){B(0,x,.12,.28,.075,.24,.075);B(5,x,.25,.28,.095,.035,.095);}\n  B(8,0,.045,.29,.60,.06,.13);for(let j=0;j<5;j++)B(0,-.24+j*.12,.08,.29,.01,.012,.13);\n }\n a.finish();alpineSign(model,label,0,.06,.34,.52);villageSnowApron(root,.66,.54,.024,-.05);")
+replace(" const gift=(x,z,h=.16,i=2)=>{B(i,x,h/2,z,h,h,h);", " const gift=(x,z,h=.16,i=2)=>{if(holidayMini(model,i%2?'present-a-cube':'present-b-rectangle',x,0,z,h,0))return;B(i,x,h/2,z,h,h,h);")
+replace(" const tree=(x,z,h)=>{const q=new THREE.Group();q.position.set(x,.025,z);model.add(q);const k=craftMiniKit(q,false);vergeChristmasFir(q,k,h,variant+3);k.finish();};", " const tree=(x,z,h)=>{if(holidayMini(model,'tree-decorated-snow',x,.025,z,h,variant*.35,true))return;const q=new THREE.Group();q.position.set(x,.025,z);model.add(q);const k=craftMiniKit(q,false);vergeChristmasFir(q,k,h,variant+3);k.finish();};")
+replace("const k=kit(q);k.box(0,0,-.055,0,halfL*2+.10,.13,halfW*2+.08);k.box(3,0,.023,0,halfL*2+.08,.033,halfW*2+.06);", "const k=kit(q);k.box(0,0,-.055,0,halfL*2+.10,.13,halfW*2+.08);k.box(3,0,.023,0,halfL*2+.08,.033,halfW*2+.06);\n // Candy-shop display bases have chocolate edging and individually moulded cream tiles.\n for(const side of [-1,1]){k.box(8,0,-.012,side*(halfW+.016),halfL*2+.08,.032,.025);const n=Math.max(3,Math.floor(halfL*2/.12));for(let j=0;j<n;j++){const x=-halfL+(j+.5)*2*halfL/n;k.box(j%2?3:2,x,.007,side*(halfW+.026),halfL*2/n-.014,.021,.014);}}")
+
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
