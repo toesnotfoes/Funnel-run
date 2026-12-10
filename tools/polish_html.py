@@ -424,5 +424,15 @@ replace("if(['candyDispenser','candyPachinko','chocolateJump','gumdropSpringWork
 replace("put(f,dark,0,.287,z,L*.38,.007,.025);", "put(f,dark,0,.287,z,L*.38,.007,.025);put(f,caramel,0,-.133,k*(edge+.322),L-.044,.029,.013);put(f,milk,0,-.102,k*(edge+.333),L-.035,.018,.015);")
 replace("TIPS.gumdropSpringWorks=\"Three individual jelly islands, two real airborne hops and a tapered exit. Keep a little entry speed.\";", "TIPS.gumdropSpringWorks=\"Three individual jelly islands, two real airborne hops and a tapered exit. Keep a little entry speed.\";TIPS.candyLollipopCarousel='A banked 270-degree gravity sweep around a rotating giant peppermint lollipop and six smaller sweets.';TIPS.candyLicoriceTwister='A downhill double weave through three miniature licorice-making stations with turning candy ropes.';TIPS.candyChocolateWaferArch='A downhill curve beneath three layered chocolate and vanilla wafer sandwich portals.';")
 
+
+# Final candy sculpture and tighter camera follow refinements.
+replace("rate=dolly?14:9,limit=dolly?9:6", "rate=dolly?17:9,limit=dolly?11:6")
+replace("if(aim.dot(lead)>.30)aim.lerp(lead,dolly?.22:.34).normalize();", "if(aim.dot(lead)>.30)aim.lerp(lead,dolly?.48:.34).normalize();")
+replace("const angle=dollyOpenHeading+rideOrbit*.24,back=wb.present?1.02:.79,high=clamp(.37+(rideElev-.65)*.30,.25,.60);", "const bend=guide?.dist<.30?1-clamp(rideDot(guide.tangent,guide.dir),-1,1):0;const angle=dollyOpenHeading+rideOrbit*.24,back=(wb.present?1.02:.79)*(1-Math.min(.22,bend*.55)),high=clamp(.37+(rideElev-.65)*.30,.25,.60);")
+replace("C(3,0,y+.54,z,.075,.90);", "C(3,0,y+.54,z,.075,.90);for(let j=0;j<12;j++){const a=j*PI/6;S(j%2?2:3,.54*Math.cos(a),y+.10,z+.54*Math.sin(a),.055,.045,.055);C(5,.60*Math.cos(a),y-.025,z+.60*Math.sin(a),.032,.065);}")
+replace("b(0,0,.84,k*side,.65,.11,.45);", "b(0,0,.84,k*side,.65,.11,.45);for(let t=0;t<4;t++)for(let v=0;v<3;v++)b(8,-.225+t*.15,.20+v*.235,k*(side+.205),.11,.045,.018,0,0,t%2?.42:-.42);")
+replace("for(const x of [-.20,0,.20])b(8,x,1.20,0,.17,.06,1.68);", "for(const x of [-.20,0,.20])b(8,x,1.20,0,.17,.06,1.68);for(const x of [-.22,0,.22])for(const z of [-.60,-.36,-.12,.12,.36,.60])b(0,x,1.25,z,.185,.055,.20);")
+replace("c(5,0,.84,k*side,.14,.09);", "c(5,0,.84,k*side,.14,.09);for(const x of [-.105,.105])for(const y of [.15,.68])ball(5,x,y,k*(side+.176),.024);for(let t=0;t<4;t++)b(t%2?2:3,-.11+t*.073,.075,k*(side+.22),.052,.10,.075);")
+
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
