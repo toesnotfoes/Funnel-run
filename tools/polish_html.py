@@ -436,7 +436,7 @@ replace("c(5,0,.84,k*side,.14,.09);", "c(5,0,.84,k*side,.14,.09);for(const x of 
 
 
 # Distinct Midnight architecture, grounded Cabot Trail landmarks and work-bay craftsmanship.
-replace("{glass:true,darkTube:true,litTunnel:false,vaultKind:kind}", "{glass:true,darkTube:kind===3,signalGlass:kind===2,litTunnel:kind===3,vaultKind:kind}")
+replace("const d=Object.assign(bankedPath(pts,W1,0),{glass:true,darkTube:true,litTunnel:false,vaultKind:kind}", "const d=Object.assign(bankedPath(pts,W1,0),{glass:true,darkTube:kind===3,signalGlass:kind===2,litTunnel:kind===3,vaultKind:kind}")
 replace("if(def.bakeryClear){skin(roundGlassProfile,glassM);}", "if(def.bakeryClear||def.signalGlass){skin(roundGlassProfile,glassM);}")
 replace("B(1,cx,(y0+winBottom)/2,z,L,winBottom-y0,.10);B(1,cx,(winTop+y1)/2,z,L,y1-winTop,.10);", "if(!signal||side<0){B(1,cx,(y0+winBottom)/2,z,L,winBottom-y0,.10);}else{B(4,cx,y0+.095,z,L,.17,.10);}B(1,cx,(winTop+y1)/2,z,L,y1-winTop,.10);")
 replace("B(4,cx,(winBottom+winTop)/2,z,L,.047,.07);", "if(!signal)B(4,cx,(winBottom+winTop)/2,z,L,.047,.07);")
