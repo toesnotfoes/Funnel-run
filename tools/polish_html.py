@@ -142,11 +142,43 @@ wanted_holiday = {"train-locomotive", "train-wagon", "nutcracker", "sled", "pres
                   "snowman-hat", "reindeer", "wreath-decorated"}
 holiday_data, holiday_images = {}, {}
 def import_holiday():
-    req = urllib.request.Request(HOLIDAY_URL, headers={"User-Agent":"Funnel Run asset build (CC0)"})
-    with urllib.request.urlopen(req, timeout=18) as response:
-        raw = response.read(12_000_001)
-    if len(raw)>12_000_000:
-        raise ValueError("Holiday archive too large")
+    import urllib.parse
+    import html
+    def fetch(url, limit):
+        req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; FunnelRunAssets/1.0)","Accept":"*/*"})
+        with urllib.request.urlopen(req,timeout=20) as response:
+            data=response.read(limit+1)
+        if len(data)>limit: raise ValueError("Asset response too large")
+        return data
+    raw=None
+    local=Path("tools/assets/kenney_holiday-kit.zip")
+    if local.is_file():
+        candidate=local.read_bytes()
+        if len(candidate)<=12_000_000 and zipfile.is_zipfile(io.BytesIO(candidate)): raw=candidate
+    urls=[HOLIDAY_URL,"https://opengameart.org/sites/default/files/kenney_holiday-kit.zip"]
+    # Kenney's own CC0 upload on OpenGameArt is a second source. Resolve the actual
+    # archive link from the page in case Drupal has renamed the file.
+    if raw is None:
+        try:
+            page=fetch("https://opengameart.org/content/holiday-kit",2_000_000).decode("utf-8","replace")
+            for href in re.findall(r"""href\s*=\s*["']([^"']+)["']""",page,re.I):
+                u=urllib.parse.urljoin("https://opengameart.org/content/holiday-kit",html.unescape(href))
+                parsed=urllib.parse.urlparse(u)
+                if parsed.scheme=="https" and parsed.hostname in ("opengameart.org","www.opengameart.org") and "holiday" in parsed.path.lower() and parsed.path.lower().endswith(".zip"):
+                    urls.append(u)
+        except Exception as error: print("Holiday mirror listing:",error)
+        for url in dict.fromkeys(urls):
+            try:
+                candidate=fetch(url,12_000_000)
+                if not zipfile.is_zipfile(io.BytesIO(candidate)): raise ValueError("Not a ZIP archive")
+                with zipfile.ZipFile(io.BytesIO(candidate)) as z:
+                    if not any(n.lower().endswith(".obj") and "train-locomotive" in n.lower() for n in z.namelist()): raise ValueError("Expected Holiday Kit models missing")
+                    if sum(n.file_size for n in z.infolist())>80_000_000: raise ValueError("Archive expanded size too large")
+                raw=candidate
+                print("Holiday archive source:",url)
+                break
+            except Exception as error: print("Holiday archive source failed:",url,error)
+    if raw is None: raise ValueError("No valid Holiday Kit archive from official or creator mirror")
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         names=archive.namelist()
         lookup={n.lower():n for n in names}
@@ -232,6 +264,53 @@ replace(" a.finish();alpineSign(model,label,0,.06,.34,.52);villageSnowApron(root
 replace(" const gift=(x,z,h=.16,i=2)=>{B(i,x,h/2,z,h,h,h);", " const gift=(x,z,h=.16,i=2)=>{if(holidayMini(model,i%2?'present-a-cube':'present-b-rectangle',x,0,z,h,0))return;B(i,x,h/2,z,h,h,h);")
 replace(" const tree=(x,z,h)=>{const q=new THREE.Group();q.position.set(x,.025,z);model.add(q);const k=craftMiniKit(q,false);vergeChristmasFir(q,k,h,variant+3);k.finish();};", " const tree=(x,z,h)=>{if(holidayMini(model,'tree-decorated-snow',x,.025,z,h,variant*.35,true))return;const q=new THREE.Group();q.position.set(x,.025,z);model.add(q);const k=craftMiniKit(q,false);vergeChristmasFir(q,k,h,variant+3);k.finish();};")
 replace("const k=kit(q);k.box(0,0,-.055,0,halfL*2+.10,.13,halfW*2+.08);k.box(3,0,.023,0,halfL*2+.08,.033,halfW*2+.06);", "const k=kit(q);k.box(0,0,-.055,0,halfL*2+.10,.13,halfW*2+.08);k.box(3,0,.023,0,halfL*2+.08,.033,halfW*2+.06);\n // Candy-shop display bases have chocolate edging and individually moulded cream tiles.\n for(const side of [-1,1]){k.box(8,0,-.012,side*(halfW+.016),halfL*2+.08,.032,.025);const n=Math.max(3,Math.floor(halfL*2/.12));for(let j=0;j<n;j++){const x=-halfL+(j+.5)*2*halfL/n;k.box(j%2?3:2,x,.007,side*(halfW+.026),halfL*2/n-.014,.021,.014);}}")
+
+
+# Release identity is generated from the actual deployed commit, never from a stale
+# manually maintained version number. Keep the Play button above this panel.
+import os
+import subprocess
+import html as html_escape
+from datetime import datetime, timezone
+build_id=os.environ.get("GITHUB_SHA","local")[:7]
+build_date=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+try:
+    commit_title=subprocess.check_output(["git","log","-1","--format=%s"],text=True,timeout=5).strip()[:170]
+except Exception:
+    commit_title="Holiday Workshop update"
+assets=sorted(holiday_data)
+asset_state=(str(len(assets))+" Holiday Kit models embedded" if assets else "Holiday Kit unavailable in this build — handcrafted substitutes active")
+asset_list="".join("<li>"+html_escape.escape(name.replace("-"," ").title())+"</li>" for name in assets)
+asset_body=("<ul class='release-assets'>"+asset_list+"</ul>") if assets else "<p>No Holiday Kit geometry was imported. Existing handcrafted toys and decorations remain playable.</p>"
+release_panel=(
+ '<section id="funnelRelease" aria-label="Current game build">'
+ '<div class="release-kicker">LIVE EDITION · '+html_escape.escape(build_id)+'</div>'
+ '<div class="release-date">Built '+build_date+'</div>'
+ '<details open><summary>What’s new</summary>'
+ '<p><b>'+html_escape.escape(commit_title)+'</b></p>'
+ '<ul><li>New release panel with exact build ID and embedded asset inventory.</li>'
+ '<li>Curved chocolate, toy and gift workshops; improved regulator and peppermint machinery.</li>'
+ '<li>Refined maritime and Candyworks scenery.</li>'
+ '<li>Holiday Kit import now checks a creator-uploaded mirror and verifies archive contents.</li></ul>'
+ '</details><details><summary>Kenney Holiday models · '+str(len(assets))+'</summary>'
+ '<p>'+html_escape.escape(asset_state)+'</p>'+asset_body+
+ '<p>Look in Toy Box trackside displays, Toy Assembly, Gift Wrapping, and named festive attractions for embedded models. Trackside displays depend on available scenery space.</p>'
+ '<p><a href="https://kenney.nl/assets/holiday-kit" target="_blank" rel="noopener">Kenney Holiday Kit (CC0)</a></p></details>'
+ '<a class="release-history" href="https://github.com/toesnotfoes/Funnel-run/commits/main/" target="_blank" rel="noopener">Full update history</a></section>'
+)
+replace('<div class="chips"><span>Mobile-first controls</span>',release_panel+'<div class="chips"><span>Mobile-first controls</span>')
+replace('</head>','''<style>
+#funnelRelease{margin:12px 0 16px;padding:13px 14px;text-align:left;border:1px solid #c8a87566;border-radius:13px;background:#162329;color:#f3e6cc;font-size:13px;line-height:1.45}
+#funnelRelease .release-kicker{font-size:12px;color:#f2d5a3;font-weight:800;letter-spacing:.07em}
+#funnelRelease .release-date{font-size:11px;color:#c2cbc9;margin:3px 0 9px}
+#funnelRelease details{border-top:1px solid #ffffff22;padding:8px 0}
+#funnelRelease summary{cursor:pointer;min-height:30px;font-weight:700;touch-action:manipulation}
+#funnelRelease p{margin:5px 0;font-size:12px;line-height:1.45}
+#funnelRelease ul{padding-left:18px;margin:6px 0}
+#funnelRelease .release-assets{columns:2;font-size:12px}
+#funnelRelease a{color:#ffdc9f;text-decoration:underline}
+#funnelRelease .release-history{display:inline-block;padding:5px 0}
+</style></head>''')
 
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
