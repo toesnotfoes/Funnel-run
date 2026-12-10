@@ -566,5 +566,12 @@ replace("function mobileLayoutCap(count){return count>=120?1.12:count>=80?1.28:c
 replace("heavy?1.48:1.78", "heavy?1.30:1.70")
 replace("Sharper antialiased mobile rendering and adaptive resolution.", "Sharper adaptive mobile rendering with a responsive startup menu.")
 
+
+# Route-tested Cartman correction: give the ball real angular momentum at the rim,
+# clear the feeder from the bowl surface and reduce the steepness of the funnel.
+replace("const feed=bankedPath(Array.from({length:81},(_,i)=>{const u=i/80,x=1.34*(1-(1-u)**1.65),z=.70*u**2.4,r=Math.hypot(x-bowl.c[0],z);return[x,(top+.018)*u+(funnelHeight(Math.min(bowl.rt,Math.max(bowl.rh,r)),bowl.c[1],bowl.rh,bowl.rt,bowl.k)-top)*smooth01(u),z]}),W1,0);", "const pts=Array.from({length:121},(_,i)=>{const u=i/120,v=1-u,x=3*v*v*u*.63+3*v*u*u*1.05+u*u*u*1.68,z=3*v*u*u*.60+u*u*u*1.03,r=Math.hypot(x-bowl.c[0],z);const rim=funnelHeight(Math.min(bowl.rt,Math.max(bowl.rh,r)),bowl.c[1],bowl.rh,bowl.rt,bowl.k);return[x,rim-top*(1-smooth01(u))+.025*smooth01(u),z]});const radius=p=>Math.hypot(p[0]-bowl.c[0],p[2]-bowl.c[2]);const cross=pts.find(p=>radius(p)<bowl.rt+.07);if(cross)bowl.gap=Math.atan2(cross[2]-bowl.c[2],cross[0]-bowl.c[0]);const feed=bankedPath(pts,W1,0);")
+replace("feed.funnelInlet=true;feed.mergeBowl=bowl;feed.taperEnd=.42;feed.boxes=feed.boxes.filter(b=>b.t!=='r'||Math.hypot(b.c[0]-bowl.c[0],b.c[2]-bowl.c[2])>bowl.rt+.13);", "feed.funnelInlet=true;feed.mergeBowl=bowl;feed.taperEnd=.55;feed.boxes=feed.boxes.flatMap((b,i)=>{const r=radius(pts[Math.floor(i/3)]),fade=1-smooth01((bowl.rt+.35-r)/.37);if(b.t==='b'){b.e=.02;return r<bowl.rt-.035?[]:[b];}if(fade<.04)return[];const n=M3.v(b.R,0,1,0);b.c=b.c.map((v,k)=>v-n[k]*b.h[1]*(1-fade));b.h[1]*=fade;return[b];});")
+replace("const bowl={c:[2.30,-.99,0],rh:.34,rt:1.25,k:.72,gap:PI-.43,gw:.51,wh:.74,openEntry:true};", "const bowl={c:[2.30,-.99,0],rh:.29,rt:1.25,k:.49,gap:PI-.65,gw:.40,wh:.74,openEntry:true};")
+
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
