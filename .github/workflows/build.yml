@@ -82,6 +82,32 @@ jobs:
                   for(const gate of gates){if(!gate.arm||!gate.wheel||!gate.hands||!gate.pend)throw Error('Missing animated gate');gate.arm.rotation.x=1.35;gate.wheel.rotation.z=-3.105;}
                   for(const motion of g.userData.atelierMotion||[])motion.fn(1/60,1,1);
                   return {id,meshes,invalid,gates:gates.length,indoor:!!g.userData.indoorWorkshop,houses:(g.userData.clearableProps||[]).filter(o=>o.userData.townhouse).length};
+                };
+                window.__funnelTestPhysics=(id,speed)=>{
+                  const p=mkPiece(id,[-8,10,-7],0,T[id].pitch||0);
+                  const oldTime=SPINT,oldPresent=presentMode;
+                  let result;
+                  try{
+                    presentMode=false;buildWorld([p]);
+                    const b=practiceLaunch(p,speed);b.ghost=true;
+                    const socket=p.socks[0],end=socket.p,t=[Math.cos(socket.pitch)*Math.cos(socket.yaw),Math.sin(socket.pitch),-Math.cos(socket.pitch)*Math.sin(socket.yaw)];
+                    let passed=false,invalid=false,minExit=Infinity,peak=0,angleTravel=0,lastAngle=null;
+                    const contacts=new Set();
+                    for(let i=0;i<480*12;i++){
+                      stepWorld([b]);stepBall(b);
+                      const pos=[b.p.x,b.p.y,b.p.z],vel=[b.v.x,b.v.y,b.v.z];
+                      if(!pos.concat(vel).every(Number.isFinite)){invalid=true;break;}
+                      peak=Math.max(peak,Math.hypot(...vel));
+                      const rel=pos.map((v,j)=>v-end[j]),along=rel.reduce((v,x,j)=>v+x*t[j],0),rad=Math.hypot(...rel.map((v,j)=>v-along*t[j]));
+                      minExit=Math.min(minExit,Math.hypot(...rel));
+                      if(along>=-.10&&along<.40&&rad<Math.max(.28,(socket.w||W1)/2+.04)){passed=true;break;}
+                      if(p.bw){const x=b.p.x-p.bw.x,z=b.p.z-p.bw.z,r=Math.hypot(x,z);if(r<p.bw.rt+.04&&r>.35&&b.p.y>p.bw.prof[0][1]){const a=Math.atan2(z,x);if(lastAngle!==null)angleTravel+=Math.abs(Math.atan2(Math.sin(a-lastAngle),Math.cos(a-lastAngle)));lastAngle=a;}}
+                      if(p.def.pinballPins){const q=M3.vt(p.Q,...pos.map((x,j)=>x-p.pos[j]));for(const [j,w] of p.def.pinballPins.entries()){const d=M3.vt(w.R,...q.map((x,k)=>x-w.c[k]));if(Math.hypot(...d.map((x,k)=>Math.max(0,Math.abs(x)-w.h[k])))<R+.035)contacts.add(j);}}
+                      if(b.p.y<p.pos[1]-6)break;
+                    }
+                    result={id,speed,passed,invalid,minExit:+minExit.toFixed(3),elapsed:+b.elapsed.toFixed(2),peak:+peak.toFixed(2),bowlTurns:+(angleTravel/(2*PI)).toFixed(2),trapContacts:contacts.size,final:[b.p.x,b.p.y,b.p.z].map(x=>+x.toFixed(3))};
+                  }finally{SPINT=oldTime;presentMode=oldPresent;buildWorld(pieces);}
+                  return result;
                 };\n`;
                 source=source.replace(marker,hook+marker);
                 await route.fulfill({response,body:source});
@@ -99,11 +125,22 @@ jobs:
                 await page.waitForFunction(()=>window.__funnelEntered===true&&getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:120000});
                 await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:120000});
                 console.log('PASS: engine loaded, touch Play opened workshop, 3D frames rendered',await page.evaluate(()=>window.funnelRenderDiagnostics));
-                for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0],['midnightSignalExchange',0],['midnightBellFoundry',0],['candyLollipopCarousel',0],['candyLicoriceTwister',0],['candyChocolateWaferArch',0]]){
+                for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0],['midnightSignalExchange',0],['midnightBellFoundry',0],['candyLollipopCarousel',0],['candyLicoriceTwister',0],['candyChocolateWaferArch',0],['wideSweep45L',0],['wideSweep90R',0],['harbourTrap',0],['cmanProblem',0]]){
                   const result=await page.evaluate(id=>window.__funnelTestModel(id),id);
                   console.log('Model smoke test:',JSON.stringify(result));
                   if(result.meshes<10||result.invalid||result.gates!==gates)throw Error('Invalid model '+id);
                   if(id==='elfWorkshopStairR'&&(!result.indoor||result.houses))throw Error('Outdoor scenery inside workshop');
+                }
+                // Exercise the real fixed-step engine, not an animated proxy. Keep
+                // traversal regressions visible while collecting a baseline for
+                // naturally derail-able tracks; non-finite physics always blocks release.
+                for(const id of ['wideSweep45L','wideSweep90R','wideSweep180L','wideChicaneR','harbourTrap','cmanProblem','midnightSignalExchange']){
+                  for(const speed of [1.8,3.2]){
+                    const result=await page.evaluate(({id,speed})=>window.__funnelTestPhysics(id,speed),{id,speed});
+                    console.log('Physics traversal:',JSON.stringify(result));
+                    if(result.invalid)throw Error('Non-finite physics on '+id);
+                    if(!result.passed)console.warn('Traversal needs tuning:',id,speed,result.final);
+                  }
                 }
               }catch(err){
                 console.error('Startup status:',await page.locator('#bootStatus').textContent().catch(()=>''));console.error('Launch diagnostics:',await page.evaluate(()=>({events:window.__launchEvents,entered:window.__funnelEntered,ready:window.__funnelReady,display:getComputedStyle(document.getElementById('start')).display,render:window.funnelRenderDiagnostics})).catch(()=>null));throw err;
