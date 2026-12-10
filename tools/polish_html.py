@@ -290,9 +290,9 @@ release_panel=(
  '<div class="release-date">Built '+build_date+'</div>'
  '<details open><summary>What’s new</summary>'
  '<p><b>'+html_escape.escape(commit_title)+'</b></p>'
- '<ul><li>New release panel with exact build ID and embedded asset inventory.</li>'
- '<li>Curved chocolate, toy and gift workshops; improved regulator and peppermint machinery.</li>'
- '<li>Refined maritime and Candyworks scenery.</li>'
+ '<ul><li>Sharper antialiased mobile rendering and adaptive resolution.</li>'
+ '<li>Cleaner sightlines around featured attractions and real wide-track mounting hardware.</li>'
+ '<li>Improved Cartman funnel clearance and clearer lobster-trap cabinet.</li>'
  '<li>Holiday Kit import now checks a creator-uploaded mirror and verifies archive contents.</li></ul>'
  '</details><details><summary>Kenney Holiday models · '+str(len(assets))+'</summary>'
  '<p>'+html_escape.escape(asset_state)+'</p>'+asset_body+
@@ -528,6 +528,31 @@ replace("blue,1.63,1.10,0,.90,.76,.95);", "blue,1.63,1.35,0,.90,.61,.95);")
 replace("gold,1.63,1.14,0,.90,.94,.90,PI/2", "gold,1.63,1.37,0,.90,.52,.90,PI/2")
 replace("1.63+1.18*Math.cos(a),1.15,1.22*Math.sin(a)", "1.63+1.18*Math.cos(a),1.38,1.22*Math.sin(a)")
 replace("lampAt(1.75,-1.10,0,0xffd49a,1.55,1.45);lampAt(2.28,-1.32,0,0xffc47f,1.25,1.20);", "lampAt(1.55,.38,-.82,0xffe1bb,2.0,2.4);lampAt(1.55,.38,.82,0xffe1bb,2.0,2.4);lampAt(2.28,-1.32,0,0xffc47f,1.25,1.20);")
+
+
+# Workshop craft and clarity: higher measured mobile resolution, real antialiasing,
+# restrained lighting, useful hardware, and protected hero-model sightlines.
+replace("antialias:!mobileGPU,powerPreference:\"high-performance\"", "antialias:true,powerPreference:\"high-performance\"")
+replace("function mobileLayoutCap(count){return count>=100?.72:count>=72?.82:count>=48?.92:count>=28?1.02:count>=16?1.14:1.42;}", "function mobileLayoutCap(count){return count>=120?1.12:count>=80?1.28:count>=48?1.42:count>=24?1.55:1.78;}")
+replace("mobileGPU?1.06:1.46][mode]", "mobileGPU?1.48:1.46][mode]")
+replace("mobileGPU?1820000:3500000", "mobileGPU?2400000:3500000")
+replace("heavy?1.24:1.62", "heavy?1.48:1.78")
+replace("qualityStable>=4?.035:0", "qualityStable>=3?.065:0")
+replace("renderer.toneMappingExposure=.66;", "renderer.toneMappingExposure=.63;")
+replace("new THREE.HemisphereLight(0xb5c8ee,0x94745a,.102)", "new THREE.HemisphereLight(0xc5d5f5,0x8c7666,.126)")
+replace("new THREE.DirectionalLight(0xc4d8ff,.023)", "new THREE.DirectionalLight(0xc4d8ff,.041)")
+replace("Math.min(mobileGPU?4:8,renderer.capabilities?.getMaxAnisotropy?.()||1)", "Math.min(8,renderer.capabilities?.getMaxAnisotropy?.()||1)")
+replace("if(/^(wideReturn|wideChicane|wideValley|compoundCurve|longReturn)/.test(type))", "if(/^(wideSweep|wideReturn|wideChicane|wideValley|compoundCurve|longReturn)/.test(type))")
+replace("put(0,f,0,-.14,0,.14,.12,w+.13);for(const k of [-1,1]){", "put(0,f,0,-.14,0,.14,.12,w+.13);for(const k of [-1,1]){put(0,f,0,-.19,k*(w*.5-.09),.24,.12,.11);put(1,f,0,-.11,k*(w*.5+.025),.19,.065,.065);")
+replace("if(!integratedScenic&&!clockHero)clockVillageDetails(type,g,def,gh,P0);", "if(!integratedScenic&&!clockHero&&!g.userData.hasSignatureLandmark)clockVillageDetails(type,g,def,gh,P0);")
+replace("if(!integratedScenic)toyWorkshopFinish(type,g,def,gh,P0);", "if(!integratedScenic&&!g.userData.hasSignatureLandmark)toyWorkshopFinish(type,g,def,gh,P0);")
+replace("if(!integratedScenic)vintageChristmasDetail(type,g,def,gh,P0);", "if(!integratedScenic&&!g.userData.hasSignatureLandmark&&!def.pinballChamber&&def.vaultKind===undefined)vintageChristmasDetail(type,g,def,gh,P0);")
+replace("if(!integratedScenic&&!clockHero){artisanScenePass(type,g,def,gh,P0);festivalShowpieces(type,g,def,gh,P0);}", "if(!integratedScenic&&!clockHero&&!g.userData.hasSignatureLandmark&&!def.pinballChamber&&def.vaultKind===undefined){artisanScenePass(type,g,def,gh,P0);festivalShowpieces(type,g,def,gh,P0);}")
+replace("if(!g.userData.hasSignatureLandmark||!['reindeer','festiveReindeerRidge','railGlideL','railGlideR'].includes(type))", "if(!g.userData.hasSignatureLandmark&&!def.pinballChamber&&def.vaultKind===undefined)")
+replace("sugarplumVignettes(type,g,def,gh,P0);if(D.cat!==5", "if(!g.userData.hasSignatureLandmark&&!def.pinballChamber&&def.vaultKind===undefined)sugarplumVignettes(type,g,def,gh,P0);if(D.cat!==5")
+replace("hide=q[0]>.42&&q[0]<2.90&&q[1]<.90&&Math.abs(q[2])<.75;", "hide=q[0]>.24&&q[0]<3.05&&q[1]<1.02&&Math.abs(q[2])<1.18;")
+replace("return q.glass?glassPhysics(q):iceContactGeometry(catContactGeometry(q))", "if(q.cman&&q.runs?.[0]){const run=q.runs[0],old=run.boxes;run.boxes=old.filter(b=>b.t!=='r'||Math.hypot(b.c[0]-q.bowl.c[0],b.c[2]-q.bowl.c[2])>q.bowl.rt+.13);const keep=new Set(run.boxes),removed=new Set(old.filter(b=>!keep.has(b)));q.boxes=q.boxes.filter(b=>!removed.has(b));}return q.glass?glassPhysics(q):iceContactGeometry(catContactGeometry(q))")
+replace("const glass=pm(0xbad9db,true,{opacity:gh?.20:.13,depthWrite:false,side:THREE.DoubleSide,roughness:.12})", "const glass=pm(0xbad9db,true,{opacity:gh?.20:def.harbourTrap?.035:.075,depthWrite:false,side:THREE.DoubleSide,roughness:.12})")
 
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
