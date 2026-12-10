@@ -556,5 +556,15 @@ replace("const glass=pm(0xbad9db,true,{opacity:gh?.20:.13,depthWrite:false,side:
 
 replace("<li>New release panel with exact build ID and embedded asset inventory.</li>", "<li>Sharper antialiased mobile rendering and adaptive resolution.</li>")
 
+
+# Keep the fully opaque launch screen responsive: never submit hidden 3D frames.
+# Start at a sustainable resolution, then increase only when frame timing permits.
+replace("if(document.hidden||graphicsLost){last=now;acc=0;nextFrame=0;return}", "if(document.hidden||graphicsLost||!playing){last=now;acc=0;nextFrame=0;return}")
+replace("antialias:true,powerPreference:\"high-performance\"", "antialias:!mobileGPU,powerPreference:\"high-performance\"")
+replace("mobileGPU?1.48:1.46][mode]", "mobileGPU?1.18:1.46][mode]")
+replace("function mobileLayoutCap(count){return count>=120?1.12:count>=80?1.28:count>=48?1.42:count>=24?1.55:1.78;}", "function mobileLayoutCap(count){return count>=120?.82:count>=80?.96:count>=48?1.12:count>=24?1.36:1.70;}")
+replace("heavy?1.48:1.78", "heavy?1.30:1.70")
+replace("Sharper antialiased mobile rendering and adaptive resolution.", "Sharper adaptive mobile rendering with a responsive startup menu.")
+
 Path(sys.argv[2]).write_text(s, encoding="utf-8")
 print("Polished HTML:", len(s), "characters; original preserved.")
