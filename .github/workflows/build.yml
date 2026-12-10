@@ -99,7 +99,7 @@ jobs:
                 await page.waitForFunction(()=>window.__funnelEntered===true&&getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:120000});
                 await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:120000});
                 console.log('PASS: engine loaded, touch Play opened workshop, 3D frames rendered',await page.evaluate(()=>window.funnelRenderDiagnostics));
-                for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0],['midnightSignalExchange',0],['midnightBellFoundry',0]]){
+                for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0],['midnightSignalExchange',0],['midnightBellFoundry',0],['candyLollipopCarousel',0],['candyLicoriceTwister',0],['candyChocolateWaferArch',0]]){
                   const result=await page.evaluate(id=>window.__funnelTestModel(id),id);
                   console.log('Model smoke test:',JSON.stringify(result));
                   if(result.meshes<10||result.invalid||result.gates!==gates)throw Error('Invalid model '+id);
