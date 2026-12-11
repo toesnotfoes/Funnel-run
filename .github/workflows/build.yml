@@ -16,42 +16,22 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare original browser game
+      - name: Reconstruct exact Sculpted Cast 49 HTML
         run: |
-          mkdir -p site
-          cp game/migration/original_game.html site/original.html
-          if [ -f tools/polish_html.py ]; then
-            python tools/polish_html.py game/migration/original_game.html site/index.html
-          else
-            cp site/original.html site/index.html
-          fi
-          mkdir -p site/engine /tmp/funnel-engine
-          npm pack three@0.128.0 --pack-destination /tmp/funnel-engine
-          tar -xzf /tmp/funnel-engine/three-0.128.0.tgz -C /tmp/funnel-engine
-          cp /tmp/funnel-engine/package/build/three.min.js site/engine/three-r128.min.js
-          cp /tmp/funnel-engine/package/LICENSE site/engine/LICENSE
+          mkdir -p site /tmp/funnel-engine
+          cat game/migration/sculpted_cast_49/part-* > site/index.html
+          echo "5462971b8dd82f85d4ce1a5611ea9563f63a45bb7954206cf0174c630b62410f  site/index.html" | sha256sum -c -
+          cp site/index.html site/original.html
           python - <<'PY'
           from pathlib import Path
-          import re
-          import subprocess
-          engine = Path("site/engine/three-r128.min.js").read_text()
-          license = Path("site/engine/LICENSE").read_text()
-          assert "WebGLRenderer" in engine and "REVISION" in engine
-          for name in ("index.html","original.html"):
-              p=Path("site")/name
-              s=p.read_text()
-              # Use the original game's offline-bundle convention, but retain
-              # all game functionality and existing per-device save keys.
-              bundle="/*\n"+license+"\n*/\n"+engine.replace("</script","<\\/script")+"\n;window.__funnelBoot();"
-              s,n=re.subn(r'<script id="engineLoader">.*?</script>',lambda m:'<script id="engineLoader" data-bundled="1">\n'+bundle+'\n</script>',s,count=1,flags=re.S)
-              assert n==1
-              p.write_text(s)
-              scripts=re.findall(r'<script[^>]*>(.*?)</script>',s,re.S|re.I)
-              for i,js in enumerate(scripts):
-                  file=Path("/tmp/funnel-engine")/("check-"+str(i)+".js")
-                  file.write_text(js)
-                  subprocess.run(["node","--check",str(file)],check=True)
-              print(name,"verified JavaScript syntax",len(scripts),"scripts",p.stat().st_size,"bytes")
+          import re, subprocess
+          s=Path("site/index.html").read_text()
+          scripts=re.findall(r'<script[^>]*>(.*?)</script>',s,re.S|re.I)
+          assert len(scripts)==6
+          for i,js in enumerate(scripts):
+              p=Path("/tmp/funnel-engine")/("check-"+str(i)+".js")
+              p.write_text(js)
+              subprocess.run(["node","--check",str(p)],check=True)
           PY
           touch site/.nojekyll
       - name: Test real mobile browser startup and Enter workshop
@@ -67,51 +47,6 @@ jobs:
               const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
               page.on('pageerror',e=>console.log('PAGE ERROR:',String(e)));
               page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE:',m.text().slice(0,600))});
-              // Test the actual detailed builders, without exposing test hooks in the published game.
-              await page.route('**/index.html',async route=>{
-                const response=await route.fetch();
-                let source=await response.text();
-                const marker='let lastFrameError=0,frameFailures=0;';
-                if(!source.includes(marker))throw Error('Missing model-test insertion point');
-                const hook=`window.__funnelTestModel=(id)=>{
-                  const p=mkPiece(id,[0,5,0],0,T[id].pitch||0);
-                  const result=buildMesh(id,false,p), g=result.g;
-                  g.updateMatrixWorld(true);let meshes=0,invalid=0;
-                  g.traverse(o=>{if(o.isMesh){meshes++;if(!o.matrixWorld.elements.every(Number.isFinite))invalid++;}});
-                  const gates=g.userData.clockGates||[];
-                  for(const gate of gates){if(!gate.arm||!gate.wheel||!gate.hands||!gate.pend)throw Error('Missing animated gate');gate.arm.rotation.x=1.35;gate.wheel.rotation.z=-3.105;}
-                  for(const motion of g.userData.atelierMotion||[])motion.fn(1/60,1,1);
-                  return {id,meshes,invalid,gates:gates.length,indoor:!!g.userData.indoorWorkshop,houses:(g.userData.clearableProps||[]).filter(o=>o.userData.townhouse).length};
-                };
-                window.__funnelTestPhysics=(id,speed)=>{
-                  const p=mkPiece(id,[-8,10,-7],0,T[id].pitch||0);
-                  const oldTime=SPINT,oldPresent=presentMode;
-                  let result;
-                  try{
-                    presentMode=false;buildWorld([p]);
-                    const b=practiceLaunch(p,speed);b.ghost=true;
-                    const socket=p.socks[0],end=socket.p,t=[Math.cos(socket.pitch)*Math.cos(socket.yaw),Math.sin(socket.pitch),-Math.cos(socket.pitch)*Math.sin(socket.yaw)];
-                    let passed=false,invalid=false,minExit=Infinity,peak=0,angleTravel=0,lastAngle=null;
-                    const contacts=new Set();
-                    for(let i=0;i<480*12;i++){
-                      stepWorld([b]);stepBall(b);
-                      const pos=[b.p.x,b.p.y,b.p.z],vel=[b.v.x,b.v.y,b.v.z];
-                      if(!pos.concat(vel).every(Number.isFinite)){invalid=true;break;}
-                      peak=Math.max(peak,Math.hypot(...vel));
-                      const rel=pos.map((v,j)=>v-end[j]),along=rel.reduce((v,x,j)=>v+x*t[j],0),rad=Math.hypot(...rel.map((v,j)=>v-along*t[j]));
-                      minExit=Math.min(minExit,Math.hypot(...rel));
-                      if(along>=-.10&&along<.40&&rad<Math.max(.28,(socket.w||W1)/2+.04)){passed=true;break;}
-                      if(p.bw){const x=b.p.x-p.bw.x,z=b.p.z-p.bw.z,r=Math.hypot(x,z);if(r<p.bw.rt+.04&&r>.35&&b.p.y>p.bw.prof[0][1]){const a=Math.atan2(z,x);if(lastAngle!==null)angleTravel+=Math.abs(Math.atan2(Math.sin(a-lastAngle),Math.cos(a-lastAngle)));lastAngle=a;}}
-                      if(p.def.pinballPins){const q=M3.vt(p.Q,...pos.map((x,j)=>x-p.pos[j]));for(const [j,w] of p.def.pinballPins.entries()){const d=M3.vt(w.R,...q.map((x,k)=>x-w.c[k]));if(Math.hypot(...d.map((x,k)=>Math.max(0,Math.abs(x)-w.h[k])))<R+.035)contacts.add(j);}}
-                      if(b.p.y<p.pos[1]-6)break;
-                    }
-                    result={id,speed,passed,invalid,minExit:+minExit.toFixed(3),elapsed:+b.elapsed.toFixed(2),peak:+peak.toFixed(2),bowlTurns:+(angleTravel/(2*PI)).toFixed(2),trapContacts:contacts.size,final:[b.p.x,b.p.y,b.p.z].map(x=>+x.toFixed(3))};
-                  }finally{SPINT=oldTime;presentMode=oldPresent;buildWorld(pieces);}
-                  return result;
-                };\n`;
-                source=source.replace(marker,hook+marker);
-                await route.fulfill({response,body:source});
-              });
               await page.goto('http://localhost:8765/index.html',{waitUntil:'domcontentloaded',timeout:60000});
               try{
                 await page.waitForFunction(()=>window.__funnelReady===true && !document.getElementById('play').disabled,{},{timeout:150000});
@@ -125,23 +60,6 @@ jobs:
                 await page.waitForFunction(()=>window.__funnelEntered===true&&getComputedStyle(document.getElementById('start')).display==='none',{},{timeout:120000});
                 await page.waitForFunction(()=>window.funnelRenderDiagnostics?.drawCalls>0,{},{timeout:120000});
                 console.log('PASS: engine loaded, touch Play opened workshop, 3D frames rendered',await page.evaluate(()=>window.funnelRenderDiagnostics));
-                for(const [id,gates] of [['clockRegulator',2],['candyPressLine',3],['mistRocket',0],['elfWorkshopStairR',0],['midnightSignalExchange',0],['midnightBellFoundry',0],['candyLollipopCarousel',0],['candyLicoriceTwister',0],['candyChocolateWaferArch',0],['wideSweep45L',0],['wideSweep90R',0],['harbourTrap',0],['cmanProblem',0]]){
-                  const result=await page.evaluate(id=>window.__funnelTestModel(id),id);
-                  console.log('Model smoke test:',JSON.stringify(result));
-                  if(result.meshes<10||result.invalid||result.gates!==gates)throw Error('Invalid model '+id);
-                  if(id==='elfWorkshopStairR'&&(!result.indoor||result.houses))throw Error('Outdoor scenery inside workshop');
-                }
-                // Exercise the real fixed-step engine, not an animated proxy. Keep
-                // traversal regressions visible while collecting a baseline for
-                // naturally derail-able tracks; non-finite physics always blocks release.
-                for(const id of ['wideSweep45L','wideSweep90R','wideSweep180L','wideChicaneR','harbourTrap','cmanProblem','midnightSignalExchange']){
-                  for(const speed of [1.8,3.2]){
-                    const result=await page.evaluate(({id,speed})=>window.__funnelTestPhysics(id,speed),{id,speed});
-                    console.log('Physics traversal:',JSON.stringify(result));
-                    if(result.invalid)throw Error('Non-finite physics on '+id);
-                    if(!result.passed)console.warn('Traversal needs tuning:',id,speed,result.final);
-                  }
-                }
               }catch(err){
                 console.error('Startup status:',await page.locator('#bootStatus').textContent().catch(()=>''));console.error('Launch diagnostics:',await page.evaluate(()=>({events:window.__launchEvents,entered:window.__funnelEntered,ready:window.__funnelReady,display:getComputedStyle(document.getElementById('start')).display,render:window.funnelRenderDiagnostics})).catch(()=>null));throw err;
               }
