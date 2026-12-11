@@ -16,11 +16,13 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Reconstruct exact Sculpted Cast 49 HTML
+      - name: Reconstruct and verify Pneumatic Works 50 HTML
         run: |
           mkdir -p site /tmp/funnel-engine
           cat game/migration/sculpted_cast_49/part-* > site/index.html
           echo "5462971b8dd82f85d4ce1a5611ea9563f63a45bb7954206cf0174c630b62410f  site/index.html" | sha256sum -c -
+          python tools/apply_pneumatic50.py site/index.html site/index.html tools/pneumatic50.js
+          echo "bd9225862768d72787d1d08b7d44d0c9f5e4e3dc565868711546685ae33c788a  site/index.html" | sha256sum -c -
           cp site/index.html site/original.html
           python - <<'PY'
           from pathlib import Path
