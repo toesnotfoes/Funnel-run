@@ -25,6 +25,112 @@ jobs:
           echo "bd9225862768d72787d1d08b7d44d0c9f5e4e3dc565868711546685ae33c788a  site/index.html" | sha256sum -c -
           python tools/apply_woodland70.py site/index.html tools/woodland70.delta.b64
           echo "0a16bb6e25ed98e706f7083532f51ddab884106471ea3da99eb59dec6cd00db9  site/index.html" | sha256sum -c -
+          python - <<'PY71'
+          from pathlib import Path
+          import re
+          p=Path("site/index.html")
+          s=p.read_text()
+          def once(a,b):
+           global s
+           assert s.count(a)==1,(a[:90],s.count(a))
+           s=s.replace(a,b,1)
+          # Reduce self-illumination and excessive classroom lighting; retain depth shading.
+          s=s.replace('m.emissiveIntensity=gh?.24:.24','m.emissiveIntensity=gh?.16:.025')
+          s=s.replace('m.emissiveIntensity=.09','m.emissiveIntensity=.025')
+          s=s.replace('mw25Light(a,0,2.09,0,0xf0ecd8,1.25)','mw25Light(a,0,2.09,0,0xffe4bd,.39)')
+          s=s.replace('hd=fat?.322:.280','hd=fat?.365:.325')
+          s=s.replace('bd=fat?.205:.155','bd=fat?.239:.182')
+          # Classroom details follow the existing bay frames, never the tube.
+          anchor='// Continuous brown classroom flooring supplied by the shell; no stacked floor tiles.'
+          if anchor in s:
+           once(anchor,anchor+'''
+            for(const t of [-1,1]){
+             B(2,0,.12,t*2.62,1.50,.065,.055);
+             B(5,0,1.48,t*2.59,1.47,.055,.06);
+             if(i<4){B(2,-.49,.61,t*2.48,.28,.79,.18);for(let j=0;j<3;j++){B(5,-.49,.35+j*.22,t*2.37,.26,.035,.09);B(1,-.55,.43+j*.22,t*2.40,.065,.13,.09);B(7,-.45,.43+j*.22,t*2.40,.065,.13,.09);}}
+             for(let j=0;j<3;j++){B(3,-.36+j*.27,1.60,t*2.55,.21,.14,.025);B(4,-.36+j*.27,1.60,t*2.53,.13,.023,.012);}
+            }
+           ''')
+          # Add density to the existing burrow in the unused viewing-side margins.
+          once(" // Rooms: foreground is a narrow viewing aisle.",'''
+           // Additional miniature furnishings outside the glass running envelope.
+           for(const x of [3.8,6.8,9.83]){
+            const [,Y,Z]=f62Point(x),y=Y-.415;
+            for(const dx of [-.87,.87]){
+             const X=x+dx;
+             B(8,X,y+.13,Z+.87,.32,.22,.29);
+             B(0,X,y+.25,Z+.87,.34,.045,.31);
+             for(let j=0;j<3;j++)B(j%2?3:1,X,y+.28+j*.025,Z+.87,.24,.022,.22);
+             S(5,X,y+.13,Z+.704,.023,.023,.015);
+            }
+            for(let j=0;j<5;j++){const X=x-.48+j*.24;beam(k,0,[X,y+1.12,Z+2.83],[X,y+1.40,Z+3.00],.025);S(j%2?2:1,X,y+1.11,Z+2.83,.045);}
+            B(0,x,y+.72,Z+3.08,.81,.045,.19);
+            for(let j=0;j<5;j++){const X=x-.31+j*.155;C(j%2?3:5,X,y+.80,Z+3.04,.044,.13);C(8,X,y+.875,Z+3.04,.047,.026);}
+           }
+           // Rooms: foreground is a narrow viewing aisle.''')
+          # A second selectable woodland tunnel: same proven route, distinct bear family bedroom.
+          once("const F62='forestBurrows62', F62L=17.8;","const F62='forestBurrows62', F62L=17.8; const F71='bearHibernation71';")
+          once("function f62Model(gh,P0){","function f62Model(gh,P0,bear71=false){")
+          # Keep existing room boundaries and scenic data. Replace the first living room in the variant.
+          start=s.index(" // Rabbit sitting room and kitchen")
+          end=s.index(" // Mouse's study:",start)
+          rabbit=s[start:end]
+          bear=r'''
+           // Hibernation chamber: a sleeping brown bear curled on a quilt, viewed through the gallery.
+           {const x=3.8,[y,z]=floor(x,2.62);shell(2.42,5.10);const b=z+1.94;
+           const bk=winter07Kit(g,gh,[0x5b3726,0x825137,0xb98a5f,0xe1c8a2,0x28201d,0x48634b,0xa74e43,0xe7bd81,0x8c6c48]);
+           for(const m of bk.mats){m.userData.cozyInterior=true;m.roughness=.96;m.metalness=0;m.emissiveIntensity=.015;}
+           const L=bk.ball,D=bk.box,P=bk.put;
+           rug(x,y,b,1.92,1.35);D(0,x,y+.13,b,1.89,.22,1.16);
+           L(3,x,y+.29,b,.92,.13,.54);L(5,x+.15,y+.40,b+.08,.72,.16,.48);
+           // Body, haunch, head and broad muzzle are fully rounded and touch the mattress.
+           L(1,x+.25,y+.67,b,.59,.37,.43);L(0,x+.58,y+.55,b-.12,.31,.25,.30);
+           L(1,x-.28,y+.57,b-.21,.34,.28,.29);L(2,x-.40,y+.47,b-.43,.22,.13,.17);
+           L(4,x-.47,y+.51,b-.56,.087,.046,.044);
+           for(const t of [-1,1]){L(0,x-.28+t*.23,y+.79,b-.18,.12,.13,.10);L(2,x-.28+t*.23,y+.79,b-.265,.07,.08,.033);}
+           // Closed eyelids, paw pads and short claws.
+           for(const t of [-1,1]){const X=x-.28+t*.125;P(f62SphereGeo,4,X,y+.60,b-.465,.072,.012,.019,0,0,t*.14);}
+           L(1,x-.03,y+.45,b-.43,.27,.12,.15);L(2,x-.12,y+.43,b-.55,.15,.065,.040);
+           for(let j=0;j<4;j++)L(4,x-.22+j*.063,y+.44,b-.59,.014,.023,.022);
+           L(0,x+.76,y+.63,b+.21,.13,.12,.13);
+           // Quilt draped over the rear haunch, sewn panels and piping.
+           for(let i=0;i<5;i++)for(let j=0;j<4;j++){const X=x+.08+i*.125,Z=b+.12+j*.115;L((i+j)%2?5:6,X,y+.91-.022*i-.035*j,Z,.084,.046,.080);}
+           for(let j=0;j<6;j++)L(7,x+.08+j*.12,y+.89-.025*j,b+.08,.043,.025,.023);
+           bk.finish();shelf(x+.84,y,z+2.87,.55);dresser(x-.76,y,z+2.88,.60);tree(x+1.03,y,z+1.07,.54);gift(x+.99,y,z+.78,.14);table(x-.77,y,z+1.02,.37,.34,.30);mug(x-.79,y+.34,z+1.03);plate(x-.66,y+.34,z+1.05);door(x-.08,y,z+3.31);lamp(x-.63,y+1.30,b+.22);lamp(x+.82,y+1.21,b+.42);
+           }
+          '''
+          s=s[:start]+" if(!bear71){\n"+rabbit+"\n }else{\n"+bear+"\n }\n"+s[end:]
+          # Register variant using the original tunnel definition and its existing rendering dispatch.
+          # Find the dispatch rather than assuming a particular wrapper name.
+          pattern=r"(\btype\s*===\s*F62)(\s*\)\s*(?:return\s+|\{\s*return\s+)f62Model\(\s*gh\s*,\s*P0\s*\))"
+          m=re.search(pattern,s)
+          if m:
+           s=s[:m.start()]+m.group(0).replace(m.group(1),"(type===F62||type===F71)").replace("f62Model(gh,P0)","f62Model(gh,P0,type===F71)")+s[m.end():]
+          else:
+           # Build wrappers in this release may return an object or assign a result.
+           # Locate the actual call, and extend the closest preceding type comparison.
+           matches=list(re.finditer(r"f62Model\(\s*gh\s*,\s*P0\s*\)",s))
+           assert len(matches)==1,("woodland dispatch",len(matches))
+           m=matches[0];a=s.rfind("type===F62",max(0,m.start()-350),m.start())
+           assert a>=0,"woodland dispatch condition"
+           s=s[:m.start()]+"f62Model(gh,P0,type===F71)"+s[m.end():]
+           s=s[:a]+"(type===F62||type===F71)"+s[a+len("type===F62"):]
+          # Catalogue is precomputed, so register the new type before it is built.
+          anchor="const prebuiltCatalogue="
+          once(anchor,"T[F71]={...T[F62],n:'Christmas Beneath the Forest • Sleeping Bear Den'};TIPS[F71]='A cozy hibernation bedroom with a curled brown bear, patchwork quilt and woodland homes, alongside the enclosed viewing tube.';\n"+anchor)
+          # Use existing woodland registration when available; otherwise append immediately after the known catalogue initialization.
+          m=re.search(r"prebuiltCatalogue\.lists\[9\]\.(?:push|unshift)\([^;\n]*F62[^;\n]*\);",s)
+          if m:
+           s=s[:m.end()]+"prebuiltCatalogue.lists[9].push(F71);catalogueCategoryCache.set(F71,9);"+s[m.end():]
+          else:
+           anchor='prebuiltCatalogue.lists[2].push("rogerMouth");'
+           once(anchor,anchor+"prebuiltCatalogue.lists[9].push(F71);catalogueCategoryCache.set(F71,9);")
+          s=s.replace("WOODLAND LANTERNS 70","WOODLAND HIBERNATION 71").replace("Local HTML development · Revision 70","Local HTML development · Revision 71")
+          s=s.replace("<summary>What’s new</summary>","<summary>What’s new</summary><p><b>Woodland Hibernation 71:</b> Sleeping Bear Den tunnel, fitted burrow details, softer classroom lighting and deeper character sculpts.</p>",1)
+          s=re.sub(r"<title>[^<]*</title>","<title>Funnel Run – Woodland Hibernation 71</title>",s,count=1)
+          p.write_text(s)
+          
+          PY71
           cp site/index.html site/original.html
           python - <<'PY'
           from pathlib import Path
