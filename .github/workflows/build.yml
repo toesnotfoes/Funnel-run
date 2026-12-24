@@ -21,6 +21,15 @@ jobs:
           mkdir -p site /tmp/funnel-engine
           cp game/Marblewick.html site/index.html
           cmp game/Marblewick.html site/index.html
+          cp "IMG_1798 Small.png" site/apple-touch-icon.png
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("site/index.html")
+          s=p.read_text()
+          assert "</head>" in s
+          s=s.replace("</head>", '<link rel="apple-touch-icon" sizes="320x320" href="./apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Marblewick">\n</head>', 1)
+          p.write_text(s)
+          PY
           cp site/index.html site/original.html
           python - <<'PY'
           from pathlib import Path
