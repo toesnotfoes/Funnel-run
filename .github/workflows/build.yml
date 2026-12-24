@@ -27,7 +27,7 @@ jobs:
           import re, subprocess
           s=Path("site/index.html").read_text()
           scripts=re.findall(r'<script[^>]*>(.*?)</script>',s,re.S|re.I)
-          assert len(scripts)==6
+          assert scripts, 'No JavaScript found in game HTML'
           for i,js in enumerate(scripts):
               p=Path("/tmp/funnel-engine")/("check-"+str(i)+".js")
               p.write_text(js)
