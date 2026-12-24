@@ -2970,9 +2970,14 @@ const ENT=[{yaw:-PI/2,x:FUN.x-INLET_X,z:FUN.z-INLET_Z,gap:Math.atan2(-INLET_CROS
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),smooth01=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 // Smooth trumpet profile: steep near the drain, progressively shallower toward the rim.
 const FUNNEL_SOFT=.018,FUNNEL_TRUMPET=.82,FUNNEL_LINEAR=.18,FUNNEL_DEPTH=.10,FUNNEL_NORM=Math.sqrt(1+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT);
-const funnelShape=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+.35*u+.20*u*u;return FUNNEL_TRUMPET*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+FUNNEL_LINEAR*u-16*depth*u*u*(1-u)*(1-u);};
-const funnelDerivative=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+.35+.40*u;return FUNNEL_TRUMPET/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+FUNNEL_LINEAR-32*depth*u*(1-u)*(1-2*u);};
-const funnelSecond=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return -.45/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))+.40;return -FUNNEL_TRUMPET/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))-32*depth*(1-6*u+6*u*u);};
+// Rollover profile for the standard bowls (main funnel + whirlpool): a monotone
+// trumpet whose slope eases continuously into the rim so the wall curves over the
+// lip instead of meeting it at a hard angle. Endpoints hold (shape(0)=0, shape(1)=1)
+// and the drain keeps its bite; only the wall between drain and rim is re-shaped.
+const FUNNEL_ROLLOVER_A=0.846564359728772,FUNNEL_ROLLOVER_B=0.518381447728583,FUNNEL_ROLLOVER_C=0.258952378641842;
+const funnelShape=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+.35*u+.20*u*u;if(depth===FUNNEL_DEPTH)return FUNNEL_ROLLOVER_A*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))+FUNNEL_ROLLOVER_B*u-FUNNEL_ROLLOVER_C*u*u;return FUNNEL_TRUMPET*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+FUNNEL_LINEAR*u-16*depth*u*u*(1-u)*(1-u);};
+const funnelDerivative=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+.35+.40*u;if(depth===FUNNEL_DEPTH)return FUNNEL_ROLLOVER_A/(2*Math.sqrt(u+FUNNEL_SOFT))+FUNNEL_ROLLOVER_B-2*FUNNEL_ROLLOVER_C*u;return FUNNEL_TRUMPET/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+FUNNEL_LINEAR-32*depth*u*(1-u)*(1-2*u);};
+const funnelSecond=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return -.45/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))+.40;if(depth===FUNNEL_DEPTH)return -FUNNEL_ROLLOVER_A/(4*Math.pow(u+FUNNEL_SOFT,1.5))-2*FUNNEL_ROLLOVER_C;return -FUNNEL_TRUMPET/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))-32*depth*(1-6*u+6*u*u);};
 const funnelDepth=rt=>Math.abs(rt-1.34)<1e-6?-1:Math.abs(rt-FUN.rt)<1e-6||Math.abs(rt-1.43)<1e-6?FUNNEL_DEPTH:0;const funnelHeight=(r,yb,rh,rt,k)=>yb+k*Math.pow(rt-rh,1.5)*funnelShape((r-rh)/(rt-rh),funnelDepth(rt));
 const bowlY=r=>funnelHeight(r,FUN.yb,FUN.rh,FUN.rt,FUN.k);
 const mkProf=(yb,rh,rt,k=.5)=>Array.from({length:97},(_,i)=>{const r=rh+(rt-rh)*i/96;return[r,funnelHeight(r,yb,rh,rt,k)]});
@@ -3050,11 +3055,29 @@ function whirl(){
  const bez=(u,p0,p1,p2,p3)=>{const v=1-u;return v*v*v*p0+3*v*v*u*p1+3*v*u*u*p2+u*u*u*p3};
  const rimA=bowl.gap+PI*.90;
  const rim=[c[0]+(rt-.03)*Math.cos(rimA),0,c[2]+(rt-.03)*Math.sin(rimA)];
- const pts=Array.from({length:121},(_,i)=>{const u=i/120,x=bez(u,0,1.02,2.04,rim[0]),z=bez(u,0,-.04,-.34,rim[2]),r=Math.hypot(x-c[0],z-c[2]);const y=funnelHeight(Math.min(rt,Math.max(rh,r)),c[1],rh,rt,k)-top*(1-smooth01(u))+.010*smooth01(u);return[x,y,z]});
+ // Continuous-curvature sweep into the gate: the start tangent matches the old
+ // path so entry sockets stay aligned, the approach bows wide instead of running
+ // near-straight, and the deck stops flush at the rim mouth rather than laying a
+ // ribbon across the open drain.
+ const full=Array.from({length:121},(_,i)=>{const u=i/120,x=bez(u,0,.66,1.95,rim[0]),z=bez(u,0,-.026,-1.25,rim[2]),r=Math.hypot(x-c[0],z-c[2]);
+  const s=smooth01(clamp((rt+.9-r)/.9,0,1));
+  let y=funnelHeight(Math.min(rt,Math.max(rh,r)),c[1],rh,rt,k)-top*(1-s)+.010*s;
+  // Press the deck onto the bowl lip with the same taper the ribbon renderer uses,
+  // so the collision panels and the visible floor meet the rim flush.
+  const lip=funnelHeight(Math.min(rt,Math.max(rh,r)),c[1],rh,rt,k);
+  const limit=lip-.012-.022*smooth01((rt-r)/.08),taper=smooth01((rt+.34-r)/.34);
+  y-=Math.max(0,y-limit)*taper;
+  return[x,y,z]});
  const radius=p=>Math.hypot(p[0]-c[0],p[2]-c[2]);
- for(const p of pts){const r=radius(p);p[1]-=.11*smooth01((rt+.05-r)/.26)}
+ let cut=full.findIndex(p=>radius(p)<=rt-.005);if(cut<0)cut=full.length-1;
+ const pts=full.slice(0,cut+1);
  const feed=bankedPath(pts,W1,.02);
- feed.boxes=feed.boxes.flatMap((b,i)=>{const j=Math.min(pts.length-1,Math.floor(i/3)),r=radius(pts[j]),fade=1-smooth01((rt+.36-r)/.34);if(b.t==='b'){b.e=.020;if(r<rt-.03)return[];return[b]}if(fade<.04)return[];const n=M3.v(b.R,0,1,0);b.c=b.c.map((v,k)=>v-n[k]*b.h[1]*(1-fade));b.h[1]*=fade;return[b]});
+ feed.boxes=feed.boxes.flatMap((b,i)=>{const j=Math.min(pts.length-1,Math.floor(i/3)),r=radius(pts[j]),fade=1-smooth01((rt+.36-r)/.34);
+  // Keep every panel corner outside the bowl shell so nothing clips the lip.
+  let mn=Infinity;for(const lx of [b.h[0],-b.h[0]])for(const ly of [b.h[1],-b.h[1]])for(const lz of [b.h[2],-b.h[2]]){const w=M3.v(b.R,lx,ly,lz);mn=Math.min(mn,Math.hypot(b.c[0]+w[0]-c[0],b.c[2]+w[2]-c[2]));}
+  if(mn<rt+.005)return[];
+  if(b.t==='b'){b.e=.020;return[b]}
+  if(fade<.04)return[];const n=M3.v(b.R,0,1,0);b.c=b.c.map((v,k)=>v-n[k]*b.h[1]*(1-fade));b.h[1]*=fade;return[b]});
  feed.taperEnd=.58;feed.funnelInlet=true;feed.mergeBowl=bowl;
  const drain=[c[0]-rh-.10,c[1]-.52,c[2]+.02];
  const outPts=Array.from({length:151},(_,i)=>{const u=i/150;return[
@@ -8096,7 +8119,8 @@ function hankyJourneyModel(g,def,gh){
  const sph=new THREE.SphereGeometry(1,mobileGPU?22:32,mobileGPU?16:24),boxG=craftBox(),ball=(m,x,y,z,a,b,c,parent=root)=>add(sph,m,x,y,z,a,b,c,0,0,0,parent),box=(m,x,y,z,a,b,c,parent=root)=>add(boxG,m,x,y,z,a,b,c,0,0,0,parent);
  const pipe=(m,pts,r=.025,parent=root)=>{const o=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v=>V(...v))),Math.max(12,pts.length*6),r,8,false),m);parent.add(o);return o;};
  // Smooth, deep vitreous-china outer bowl; preserve the existing inner physics surface.
- const profile=mkProf(bw.c[1],bw.rh,bw.rt,bw.k||.5);const skirt=profile.map(([r,y],i)=>[r+.105+.065*Math.sin(PI*i/(profile.length-1)),y-.15]);skirt.push([bw.rt+.15,top-.02],[bw.rt+.15,top+bw.wh-.06],[bw.rt+.12,top+bw.wh],[bw.rt+.035,top+bw.wh]);
+ const profile=mkProf(bw.c[1],bw.rh,bw.rt,bw.k||.5);const skirt=profile.map(([r,y],i)=>[r+.105+.065*Math.sin(PI*i/(profile.length-1)),y-.15]);skirt.push([bw.rt+.15,top-.02],[bw.rt+.15,top+bw.wh-.06]);
+ for(let a=1;a<=5;a++){const th=Math.PI/2*a/5;skirt.push([bw.rt+.035+.115*Math.cos(th),top+bw.wh-.06+.06*Math.sin(th)]);}
  ceramic.side=seat.side=THREE.DoubleSide;ceramic.transparent=seat.transparent=!!gh;ceramic.opacity=seat.opacity=gh?.5:1;ceramic.depthWrite=seat.depthWrite=true;const split=Math.floor(profile.length*.57),lowerSkirt=skirt.slice(0,split+1),upperSkirt=skirt.slice(split),start=PI/2-(bw.gap+2*PI-bw.gw-.025),span=2*PI-2*bw.gw-.05;
  add(new THREE.LatheGeometry(lowerSkirt.map(v=>new THREE.Vector2(...v)),64),ceramic,cx,0,cz);add(new THREE.LatheGeometry(upperSkirt.map(v=>new THREE.Vector2(...v)),64,start,span),ceramic,cx,0,cz);
  // The inlet cutout is lined, so the marble does not visually pass through solid porcelain.
@@ -12937,7 +12961,7 @@ themedRailMiniature(type,g,def,gh);
 
  if(type==='lift'){mallElevatorModel(g,gh);atrium09(g,gh);}legacyMachineMotion(type,g,def,gh);villageHaulageDetail(type,g,def,gh);
 
-if(def.bowl){const bw=def.bowl,pr=mkProf(bw.c[1],bw.rh,bw.rt,bw.k||.5),top=pr.at(-1)[1],shell=pr.concat(pr.slice().reverse().map(q=>[q[0],q[1]-(def.hankyWhirl?.145:.065)]));shell.push(pr[0]);const lt=new THREE.Mesh(new THREE.LatheGeometry(shell.map(p=>new THREE.Vector2(p[0],p[1])),96),def.cman?pm(0xbf263c,gh,{side:THREE.DoubleSide,roughness:.29,metalness:.30}):def.hankyWhirl?pm(0xf2f0ea,gh,{side:THREE.DoubleSide,roughness:.26,metalness:.02}):type==='whirl'?mb:pm(0x215b58,gh,{side:THREE.DoubleSide,roughness:.33,metalness:.42}));lt.position.set(bw.c[0],0,bw.c[2]);g.add(lt);
+if(def.bowl){const bw=def.bowl,pr=mkProf(bw.c[1],bw.rh,bw.rt,bw.k||.5),top=pr.at(-1)[1],bth=def.hankyWhirl?.145:.065,lip=[];for(let a=1;a<7;a++){const th=Math.PI*a/7;lip.push([bw.rt+(bth/2)*Math.sin(th),top-(bth/2)+(bth/2)*Math.cos(th)]);}const shell=pr.concat(lip,pr.slice().reverse().map(q=>[q[0],q[1]-bth]));shell.push(pr[0]);const lt=new THREE.Mesh(new THREE.LatheGeometry(shell.map(p=>new THREE.Vector2(p[0],p[1])),96),def.cman?pm(0xbf263c,gh,{side:THREE.DoubleSide,roughness:.29,metalness:.30}):def.hankyWhirl?pm(0xf2f0ea,gh,{side:THREE.DoubleSide,roughness:.26,metalness:.02}):type==='whirl'?mb:pm(0x215b58,gh,{side:THREE.DoubleSide,roughness:.33,metalness:.42}));lt.position.set(bw.c[0],0,bw.c[2]);g.add(lt);
  const ring=(r,y,t,m,arc=2*PI)=>{const o=new THREE.Mesh(new THREE.TorusGeometry(r,t,12,96,arc),m);o.rotation.x=-PI/2;o.position.set(bw.c[0],y,bw.c[2]);g.add(o);return o};ring(bw.rh+.018,bw.c[1]-.045,.022,mr);if(!bw.openEntry&&!def.cman&&!def.hankyWhirl)ring(bw.rt+.012,top-.04,.028,mr);else{const pts=Array.from({length:101},(_,i)=>{const a=bw.gap+bw.gw+(2*PI-2*bw.gw)*i/100;return V(bw.c[0]+(bw.rt+.012)*Math.cos(a),top-.04,bw.c[2]+(bw.rt+.012)*Math.sin(a))});g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),100,.028,10,false),mr));}const throat=new THREE.Mesh(new THREE.LatheGeometry(Array.from({length:19},(_,i)=>{const u=i/18;return new THREE.Vector2((def.cman?bw.rh:.25)+(bw.rh-(def.cman?bw.rh:.25))*smooth01(u),bw.c[1]-.37+.37*u)}),48),def.hankyWhirl?pm(0x9ad2df,true,{opacity:gh?.18:.30,side:THREE.DoubleSide,roughness:.08,depthWrite:false}):pm(0xc3dcd6,true,{opacity:gh?.14:.24,side:THREE.DoubleSide,roughness:.18,depthWrite:false}));throat.position.set(bw.c[0],0,bw.c[2]);g.add(throat);ring(def.cman?bw.rh:.25,bw.c[1]-.37,.024,mr);const Lw=2*PI-2*bw.gw,th=PI/2-(bw.gap+2*PI-bw.gw),wl=new THREE.Mesh(new THREE.CylinderGeometry(bw.rt+.08,bw.rt+.08,bw.wh,80,1,true,th,Lw),def.hankyWhirl?pm(0xf4f1e9,gh,{side:THREE.DoubleSide,roughness:.26}):pm(0x9fc7c3,true,{opacity:gh?.20:.17,side:THREE.DoubleSide,roughness:.14,depthWrite:false}));wl.position.set(bw.c[0],top+bw.wh/2,bw.c[2]);if(!def.cman)g.add(wl);else wl.geometry.dispose();for(let i=0;i<(def.hankyWhirl||def.cman?0:12);i++){const a=th+Lw*i/11,o=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,bw.wh,8),mr);o.position.set(bw.c[0]+(bw.rt+.08)*Math.sin(a),top+bw.wh/2,bw.c[2]+(bw.rt+.08)*Math.cos(a));g.add(o)}}
 
  if(def.rogerMouth){rogerMouthModel(g,def,gh);if(!gh){batchHolidayLights(g);}return{g,mats:[mb,mr,mp],rings,spinM};}
