@@ -21,13 +21,19 @@ jobs:
           mkdir -p site /tmp/funnel-engine
           cp game/Marblewick.html site/index.html
           cmp game/Marblewick.html site/index.html
-          cp "IMG_1798 Small.png" site/apple-touch-icon.png
+          sudo apt-get install -y imagemagick
+          convert "IMG_1798 Small.png" -background "#12382e" -alpha remove -alpha off -resize 180x180 PNG24:site/marblewick-icon-v3.png
+          cp site/marblewick-icon-v3.png site/apple-touch-icon.png
+          convert "IMG_1798 Small.png" -background "#12382e" -alpha remove -alpha off -resize 192x192 PNG24:site/icon-192.png
+          convert "IMG_1798 Small.png" -background "#12382e" -alpha remove -alpha off -resize 512x512 PNG24:site/icon-512.png
           python - <<'PY'
           from pathlib import Path
           p=Path("site/index.html")
           s=p.read_text()
+          import json
+          Path("site/manifest.webmanifest").write_text(json.dumps({"name":"Marblewick","short_name":"Marblewick","id":"./","start_url":"./","scope":"./","display":"standalone","background_color":"#12382e","theme_color":"#12382e","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]}))
           assert "</head>" in s
-          s=s.replace("</head>", '<link rel="apple-touch-icon" sizes="320x320" href="./apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Marblewick">\n</head>', 1)
+          s=s.replace("</head>", '<link rel="apple-touch-icon" sizes="180x180" href="./marblewick-icon-v3.png">\n<link rel="icon" type="image/png" href="./marblewick-icon-v3.png">\n<link rel="manifest" href="./manifest.webmanifest">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Marblewick">\n</head>', 1)
           p.write_text(s)
           PY
           cp site/index.html site/original.html
