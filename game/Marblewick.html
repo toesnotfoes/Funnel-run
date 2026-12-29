@@ -2844,6 +2844,23 @@ body.riding:not(.cleanView) #lensDial22 {
     right: 62px;
   }
 }
+#opticsPanel{position:fixed;z-index:120;bottom:calc(9px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(404px,calc(100vw - 16px));max-height:60dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;padding:12px 13px;background:linear-gradient(150deg,#17383bf7,#101c28fc 74%);border:1px solid #d3b077a6;border-radius:21px;color:#fff3d9;box-shadow:0 7px 32px #050b14a8;font:600 13px/1.25 system-ui,sans-serif}
+#opticsPanel [hidden],#opticsPanel[hidden],body.cleanView #opticsPanel,body.tuning #mw-dom-root>*:not(#c):not(#msg){display:none!important}
+#opticsPanel header,#opticsPanel nav,#opticsPanel .opts{display:flex;gap:5px;align-items:center}
+#opticsPanel header strong{font:600 21px Georgia,serif;color:#ffdd99;margin-right:auto}
+#opticsPanel nav,#opticsPanel .opts{margin-top:9px}
+#opticsPanel button{position:static;flex:1;min-width:0;min-height:37px;padding:5px 3px;font:650 12px system-ui;color:#f6edd8;border:1px solid #e6c68a40;background:#ffffff0b;border-radius:10px;box-shadow:none;touch-action:manipulation}
+#opticsPanel header button{flex:none;padding:5px 12px}
+#opticsPanel button[aria-pressed=true],#opticsPanel #lensDone{background:#286760;border-color:#98ccb8;color:white}
+#opticsPanel nav{border-bottom:1px solid #efd9b13b}
+#opticsPanel nav button{background:transparent;border:none;border-radius:0;color:#b8c7c6}
+#opticsPanel nav button[aria-pressed=true]{color:#ffdd99;border-bottom:2px solid #efbe76}
+#opticsPanel label{display:grid;grid-template-columns:88px minmax(60px,1fr) 59px;gap:7px;align-items:center;min-height:41px}
+#opticsPanel output{text-align:right;color:#ffdc95;font-variant-numeric:tabular-nums;font-size:12px}
+#opticsPanel input{width:100%;height:36px;accent-color:#edbe7a;touch-action:none;margin:0}
+#opticsPanel small{display:block;font-size:12px;color:#c4d4d4;line-height:1.4;margin:8px 0 2px}
+#opticsPanel #resumeFx{width:100%;color:#ffd48e;margin-top:7px}
+@media(orientation:landscape) and (max-height:570px){#opticsPanel{right:8px;left:auto;transform:none;width:min(360px,54vw);max-height:92dvh}}
 .mw-optics-pill {
   position: fixed;
   right: calc(env(safe-area-inset-right, 0px) + 10px);
@@ -2970,14 +2987,12 @@ const ENT=[{yaw:-PI/2,x:FUN.x-INLET_X,z:FUN.z-INLET_Z,gap:Math.atan2(-INLET_CROS
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),smooth01=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 // Smooth trumpet profile: steep near the drain, progressively shallower toward the rim.
 const FUNNEL_SOFT=.018,FUNNEL_TRUMPET=.82,FUNNEL_LINEAR=.18,FUNNEL_DEPTH=.10,FUNNEL_NORM=Math.sqrt(1+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT);
-// Rollover profile for the standard bowls (main funnel + whirlpool): a monotone
-// trumpet whose slope eases continuously into the rim so the wall curves over the
-// lip instead of meeting it at a hard angle. Endpoints hold (shape(0)=0, shape(1)=1)
-// and the drain keeps its bite; only the wall between drain and rim is re-shaped.
-const FUNNEL_ROLLOVER_A=0.846564359728772,FUNNEL_ROLLOVER_B=0.518381447728583,FUNNEL_ROLLOVER_C=0.258952378641842;
-const funnelShape=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+.35*u+.20*u*u;if(depth===FUNNEL_DEPTH)return FUNNEL_ROLLOVER_A*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))+FUNNEL_ROLLOVER_B*u-FUNNEL_ROLLOVER_C*u*u;return FUNNEL_TRUMPET*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+FUNNEL_LINEAR*u-16*depth*u*u*(1-u)*(1-u);};
-const funnelDerivative=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+.35+.40*u;if(depth===FUNNEL_DEPTH)return FUNNEL_ROLLOVER_A/(2*Math.sqrt(u+FUNNEL_SOFT))+FUNNEL_ROLLOVER_B-2*FUNNEL_ROLLOVER_C*u;return FUNNEL_TRUMPET/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+FUNNEL_LINEAR-32*depth*u*(1-u)*(1-2*u);};
-const funnelSecond=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return -.45/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))+.40;if(depth===FUNNEL_DEPTH)return -FUNNEL_ROLLOVER_A/(4*Math.pow(u+FUNNEL_SOFT,1.5))-2*FUNNEL_ROLLOVER_C;return -FUNNEL_TRUMPET/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))-32*depth*(1-6*u+6*u*u);};
+// A steep throat, sweeping middle and rising shoulder. The surface, contact
+// normal and Newton solver use the same profile, with unchanged socket heights.
+const belly=.81/FUNNEL_NORM,bowlFlare=.042,linearBowl=.148;
+const funnelShape=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+.35*u+.20*u*u;if(depth===FUNNEL_DEPTH)return belly*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))+linearBowl*u+bowlFlare*u**12;return FUNNEL_TRUMPET*(Math.sqrt(u+FUNNEL_SOFT)-Math.sqrt(FUNNEL_SOFT))/FUNNEL_NORM+FUNNEL_LINEAR*u-16*depth*u*u*(1-u)*(1-u);};
+const funnelDerivative=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return .45/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+.35+.40*u;if(depth===FUNNEL_DEPTH)return belly/(2*Math.sqrt(u+FUNNEL_SOFT))+linearBowl+12*bowlFlare*u**11;return FUNNEL_TRUMPET/(2*FUNNEL_NORM*Math.sqrt(u+FUNNEL_SOFT))+FUNNEL_LINEAR-32*depth*u*(1-u)*(1-2*u);};
+const funnelSecond=(u,depth=FUNNEL_DEPTH)=>{u=clamp(u,0,1);if(depth===-1)return -.45/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))+.40;if(depth===FUNNEL_DEPTH)return -belly/(4*(u+FUNNEL_SOFT)**1.5)+132*bowlFlare*u**10;return -FUNNEL_TRUMPET/(4*FUNNEL_NORM*Math.pow(u+FUNNEL_SOFT,1.5))-32*depth*(1-6*u+6*u*u);};
 const funnelDepth=rt=>Math.abs(rt-1.34)<1e-6?-1:Math.abs(rt-FUN.rt)<1e-6||Math.abs(rt-1.43)<1e-6?FUNNEL_DEPTH:0;const funnelHeight=(r,yb,rh,rt,k)=>yb+k*Math.pow(rt-rh,1.5)*funnelShape((r-rh)/(rt-rh),funnelDepth(rt));
 const bowlY=r=>funnelHeight(r,FUN.yb,FUN.rh,FUN.rt,FUN.k);
 const mkProf=(yb,rh,rt,k=.5)=>Array.from({length:97},(_,i)=>{const r=rh+(rt-rh)*i/96;return[r,funnelHeight(r,yb,rh,rt,k)]});
@@ -3049,46 +3064,48 @@ function chimneyRoute(L,drop){const pts=Array.from({length:151},(_,i)=>{const x=
 function hearthDrop(){return chimneyRoute(3.9,2.61)}
 
 function originalWhirl(){const pts=Array.from({length:61},(_,i)=>{const u=i/60;return[1.12*u,-.13*u-.12*smooth01(u),-.05*Math.sin(PI*u)**2]}),feed=bankedPath(pts,W1,.03),out=bankedPath(Array.from({length:121},(_,i)=>{const u=i/120;return[1.06+3.28*u,-1.60-.46*u,.78+.52*smooth01(clamp((u-.12)/.88,0,1))*Math.sin(PI*clamp((u-.24)/.76,0,1))**2]}),W1,.10);feed.boxes.filter(b=>b.t==='b').forEach(b=>{b.e=.022});const bs=feed.boxes.concat(out.boxes,[B([1.03,-1.42,.76],[.025,.16,.34],'r')]);return{boxes:bs,runs:[feed,out],ends:[{p:out.path.at(-1),yaw:0,pitch:Math.atan2(-.46,3.28)}],bowl:{c:[1.88,-.97,.76],rh:.34,rt:1.23,k:.37,gap:Math.atan2(-.76,-1.88),gw:.49,wh:.50}}}
+// End the feeder at the curved rim. Reapply the cut after matching an incoming slope.
+function whirlMouth(feed,bowl){
+ const {c,rt}=bowl;
+ feed.funnelInlet=true;feed.whirlRim=bowl;feed.taperEnd=.26;
+ feed.boxes=feed.boxes.filter(b=>{
+  const r=Math.hypot(b.c[0]-c[0],b.c[2]-c[2]);
+  if(b.t==='b'){
+   // The outside edge meets the bowl later than the inside edge.
+   const edge=c[2]-Math.sqrt(Math.max(0,(rt-.025)**2-(b.c[0]-c[0])**2));
+   const cut=clamp(b.c[2]+W1/2-edge,0,W1);
+   if(cut>=W1-.001)return false;
+   b.h[2]-=cut/2;b.c[2]-=cut/2;b.e=.018;
+   return true;
+  }
+  const fade=smooth01((r-rt-.02)/.38);
+  if(fade<.015)return false;
+  const up=M3.v(b.R,0,1,0);
+  b.c=b.c.map((v,j)=>v-up[j]*b.h[1]*(1-fade));b.h[1]*=fade;
+  return true;
+ });
+ return feed;
+}
 function whirl(){
- const bowl={c:[3.10,-.99,1.30],rh:.34,rt:1.43,k:.39,gap:-2.05,gw:.50,wh:.64,openEntry:true};
+ const bowl={c:[3.10,-.99,1.30],rh:.34,rt:1.43,k:.39,gap:-2.33,gw:.37,wh:.84,whirlpool:true,openEntry:true};
  const {c,rh,rt,k}=bowl,top=funnelHeight(rt,c[1],rh,rt,k);
- const bez=(u,p0,p1,p2,p3)=>{const v=1-u;return v*v*v*p0+3*v*v*u*p1+3*v*u*u*p2+u*u*u*p3};
- const rimA=bowl.gap+PI*.90;
- const rim=[c[0]+(rt-.03)*Math.cos(rimA),0,c[2]+(rt-.03)*Math.sin(rimA)];
- // Continuous-curvature sweep into the gate: the start tangent matches the old
- // path so entry sockets stay aligned, the approach bows wide instead of running
- // near-straight, and the deck stops flush at the rim mouth rather than laying a
- // ribbon across the open drain.
- const full=Array.from({length:121},(_,i)=>{const u=i/120,x=bez(u,0,.66,1.95,rim[0]),z=bez(u,0,-.026,-1.25,rim[2]),r=Math.hypot(x-c[0],z-c[2]);
-  const s=smooth01(clamp((rt+.9-r)/.9,0,1));
-  let y=funnelHeight(Math.min(rt,Math.max(rh,r)),c[1],rh,rt,k)-top*(1-s)+.010*s;
-  // Press the deck onto the bowl lip with the same taper the ribbon renderer uses,
-  // so the collision panels and the visible floor meet the rim flush.
-  const lip=funnelHeight(Math.min(rt,Math.max(rh,r)),c[1],rh,rt,k);
-  const limit=lip-.012-.022*smooth01((rt-r)/.08),taper=smooth01((rt+.34-r)/.34);
-  y-=Math.max(0,y-limit)*taper;
-  return[x,y,z]});
- const radius=p=>Math.hypot(p[0]-c[0],p[2]-c[2]);
- let cut=full.findIndex(p=>radius(p)<=rt-.005);if(cut<0)cut=full.length-1;
- const pts=full.slice(0,cut+1);
- const feed=bankedPath(pts,W1,.02);
- feed.boxes=feed.boxes.flatMap((b,i)=>{const j=Math.min(pts.length-1,Math.floor(i/3)),r=radius(pts[j]),fade=1-smooth01((rt+.36-r)/.34);
-  // Keep every panel corner outside the bowl shell so nothing clips the lip.
-  let mn=Infinity;for(const lx of [b.h[0],-b.h[0]])for(const ly of [b.h[1],-b.h[1]])for(const lz of [b.h[2],-b.h[2]]){const w=M3.v(b.R,lx,ly,lz);mn=Math.min(mn,Math.hypot(b.c[0]+w[0]-c[0],b.c[2]+w[2]-c[2]));}
-  if(mn<rt+.005)return[];
-  if(b.t==='b'){b.e=.020;return[b]}
-  if(fade<.04)return[];const n=M3.v(b.R,0,1,0);b.c=b.c.map((v,k)=>v-n[k]*b.h[1]*(1-fade));b.h[1]*=fade;return[b]});
- feed.taperEnd=.58;feed.funnelInlet=true;feed.mergeBowl=bowl;
- const drain=[c[0]-rh-.10,c[1]-.52,c[2]+.02];
- const outPts=Array.from({length:151},(_,i)=>{const u=i/150;return[
-  bez(u,drain[0],c[0]-.14,c[0]+1.34,c[0]+2.98),
-  bez(u,drain[1],c[1]-.64,c[1]-.92,c[1]-1.10),
-  bez(u,drain[2],c[2]-.03,c[2]+.22,c[2]+.58)
- ]});
- const out=bankedPath(outPts,W1,.08);
+ const pts=Array.from({length:97},(_,i)=>{
+  const x=2.76*i/96,u=Math.min(1,x/2.08);
+  return [x,top*(u*u*(2.72-1.72*u))-.14*Math.max(0,x-2.08),.26*smooth01(x/1.94)];
+ });
+ const feed=whirlMouth(bankedPath(pts,W1,0),bowl);
+ const drain=[c[0]-rh-.10,c[1]-.52,c[2]];
+ // Straight landing under the throat, then a shallow S back to the saved socket.
+ const outPts=Array.from({length:121},(_,i)=>{
+  const u=i/120,x=3.42*u;
+  return [drain[0]+x,drain[1]-.58*u-.19*u*(1-u),c[2]+.58*smooth01((x-.80)/2.62)];
+ });
+ const out=bankedPath(outPts,W1,0);
+ // End on the original heading, leaving the next track exactly where it was.
+ out.ends[0].yaw=0;
  const catcher=[B([drain[0]-.03,c[1]-.35,drain[2]],[.035,.25,.345],'g',null,{e:.06,mu:.1})];
- for(const k of [-1,1])catcher.push(B([c[0]+.07,c[1]-.36,drain[2]+k*.31],[.515,.25,.031],'g',null,{e:.06,mu:.11}));
- return{boxes:feed.boxes.concat(out.boxes,catcher),runs:[feed,out],ends:[{p:out.path.at(-1),yaw:0,pitch:Math.atan2(out.path.at(-1)[1]-out.path.at(-6)[1],out.path.at(-1)[0]-out.path.at(-6)[0]),w:W1}],bowl};
+ for(const side of [-1,1])catcher.push(B([c[0]-.045,c[1]-.36,drain[2]+side*.31],[.395,.25,.031],'g',null,{e:.06,mu:.11}));
+ return{boxes:feed.boxes.concat(out.boxes,catcher),runs:[feed,out],ends:out.ends,bowl};
 }
 function hearthWhirl(){
  const bowl={c:[1.88,-.97,.76],rh:.34,rt:1.23,k:.37,gap:Math.atan2(-.76,-1.88),gw:.49,wh:.66};
@@ -3611,7 +3628,7 @@ function smoothEntry(d,p){if(d.mw24Drop){if(!p||!Number.isFinite(p.entryPitch))r
  const base=bankedPath(pts,d.w||W1,d.bank||0);base.ends=d.ends;base.widthAt=d.widthAt;base.glass=d.glass;base.zone=d.zone;base.tubeAdapter=d.tubeAdapter;base.metalTube=d.metalTube;base.halfpipe=d.halfpipe;
  if(d.widthAt){for(let i=0;i<base.boxes.length;i+=3){const q=base.boxes[i],A=pts[i/3],B2=pts[i/3+1],wa=d.widthAt(A[0]),wb=d.widthAt(B2[0]),w=(wa+wb)/2;q.h[2]=Math.max(wa,wb)/2;const up=M3.v(q.R,0,1,0),side=M3.v(q.R,0,0,1);for(let j=1;j<3;j++){const r=base.boxes[i+j],sg=j===1?-1:1,aa=A.map((v,k)=>v+sg*wa/2*side[k]+TRACK_WALL*up[k]),bb=B2.map((v,k)=>v+sg*wb/2*side[k]+TRACK_WALL*up[k]),dv=bb.map((v,k)=>v-aa[k]),l=Math.hypot(...dv),t=dv.map(v=>v/l),dot=t.reduce((v,x,k)=>v+x*up[k],0),n=up.map((v,k)=>v-t[k]*dot),nl=Math.hypot(...n);n.splice(0,3,...n.map(v=>v/nl));const z=[t[1]*n[2]-t[2]*n[1],t[2]*n[0]-t[0]*n[2],t[0]*n[1]-t[1]*n[0]];r.c=aa.map((v,k)=>(v+bb[k])/2);r.R=[t[0],n[0],z[0],t[1],n[1],z[1],t[2],n[2],z[2]];r.h[0]=l/2+.012;r.h[1]=TRACK_WALL;r.h[2]=TRACK_RAIL_R;r.e=.025;r.mu=.10}}}
  for(const k of ['boost','brake','belt'])if(d.boxes.some(b=>b[k]))base.boxes.filter(b=>b.t==='b').forEach(b=>{b[k]=1;if(k==='belt'){b.mu=.9;b.e=.015}});
- const out={...d,...base};return d.rail?railPath(out):out;
+ const out={...d,...base};if(d.whirlRim)return whirlMouth(out,d.whirlRim);return d.rail?railPath(out):out;
 }
 function easeTurnEnds(type,d){
  if(!d.path||d.rail||d.glass)return d;
@@ -3975,7 +3992,7 @@ function bake(p){const def=defOf(p.type,p),Q=pieceRotation(p.type,p.yaw,p.pitch)
    catContact:b.catObstacle?{piece:p,index:b.catIndex}:null,paperRoll:b.paperRoll||0,railEnd:b.railEnd,halfProxy:b.halfProxy,adapterProxy:!!(def.widthAt&&['catch','flare','rollin'].includes(p.type)),cameraGlass:b.t==='g',smoothSide:!!((def.path||def.bowl||def.physicalTower||def.cascade)&&!def.glass&&!def.rail&&!def.fan&&!def.halfpipe&&!def.wallRide&&!def.ups&&!def.widthAt&&!def.jump&&b.t==='r'&&b.h[2]<=.035&&b.h[1]<=.21),smoothTop:!!((def.path||def.bowl||def.fan||def.physicalTower||def.cascade||['spin','slalom','pegs','conv','lift','drop'].includes(p.type))&&!def.ups&&b.t==='b'),pieceType:p.type,governor:p.type==='clockFall'?p:null,factory:['toyFactory','conv'].includes(p.type)?p:null,curveLimit:p.type==='clockFall'?3.1:0,fl:b.t==='b'&&p.type!=='basket'?M3.v(Rw,1,0,0):null,walk:b.t==='b'&&Rw[4]>.82,vmin:p.type==='loop'?6.4:1.1,acc:p.type==='loop'?40:9,vcap:p.type==='loop'?12:VMAX}});
  if(def.rail){const fs=def.railFrames.map(f=>({p:add(p.pos,M3.v(Q,...f.p)),t:M3.v(Q,...f.t),n:M3.v(Q,...f.n),z:M3.v(Q,...f.z),d:f.d,bk:f.bk}));const segs=fs.slice(0,-1).map((a,i)=>{const z=fs[i+1],dx=z.p[0]-a.p[0],dy=z.p[1]-a.p[1],dz=z.p[2]-a.p[2];return{a,z,dx,dy,dz,inv:1/(dx*dx+dy*dy+dz*dz||1),lo:a.p.map((x,j)=>Math.min(x,z.p[j])-.48),hi:a.p.map((x,j)=>Math.max(x,z.p[j])+.48)}});p.railWorld={fs,baseFs:fs,segs,rods:[],L:def.railLength,type:p.type,c:fs[Math.floor(fs.length/2)].p,r:Math.max(...fs.map(f=>Math.hypot(...f.p.map((v,j)=>v-fs[Math.floor(fs.length/2)].p[j]))))+.8}}
  p.socks=def.ends.map(e=>{const ep=e.pitch||0,ey=e.yaw||0,pts=def.path||def.runs?.at(-1)?.path,tail=pts?.at(-1),prev=pts?.at(-2),ordinary=tail&&prev&&def.ends.length===1&&!def.zone&&!def.ups&&!def.up&&!def.bowl&&!def.halfpipe&&!def.wallRide&&Math.hypot(...e.p.map((v,i)=>v-tail[i]))<.001;const d=ordinary?M3.v(Q,...routeEndDirection(pts,true)):M3.v(Q,Math.cos(ep)*Math.cos(ey),Math.sin(ep),-Math.cos(ep)*Math.sin(ey));return {tube:tubeKind(p.type)===1||tubeKind(p.type)===2,w:e.w||W1,p:add(p.pos,M3.v(Q,...e.p)),yaw:Math.atan2(-d[2],d[0]),pitch:Math.atan2(d[1],Math.hypot(d[0],d[2])),used:false,owner:p}});
- p.bw=def.bowl?(()=>{const c=add(p.pos,M3.v(Q,def.bowl.c[0],def.bowl.c[1],def.bowl.c[2]));const pr=mkProf(c[1],def.bowl.rh,def.bowl.rt,def.bowl.k||.5);return{x:c[0],z:c[2],rt:def.bowl.rt,prof:pr,rimY:pr[pr.length-1][1],wh:def.bowl.wh,gap:def.bowl.openEntry?[def.bowl.gap-p.yaw]:def.bowl.gap-p.yaw,gw:def.bowl.gw}})():null;
+ p.bw=def.bowl?(()=>{const c=add(p.pos,M3.v(Q,def.bowl.c[0],def.bowl.c[1],def.bowl.c[2]));const pr=mkProf(c[1],def.bowl.rh,def.bowl.rt,def.bowl.k||.5);return{x:c[0],z:c[2],rt:def.bowl.rt,whirlpool:!!def.bowl.whirlpool,prof:pr,rimY:pr[pr.length-1][1],wh:def.bowl.wh,gap:def.bowl.openEntry?[def.bowl.gap-p.yaw]:def.bowl.gap-p.yaw,gw:def.bowl.gw}})():null;
  p.cy=def.cyl?{x:p.pos[0],z:p.pos[2],y0:p.pos[1],r:def.cyl.r,h:def.cyl.h}:null;
  p.zone=def.zone?Object.assign({piece:p,pos:p.pos,Q,kind:'basket'},def.zone):null;return p}
 const mkPiece=(type,pos,yaw,pitch,entryPitch)=>bake({type,pos:pos.slice(),yaw,pitch,entryPitch});
@@ -4019,7 +4036,7 @@ const CHUTE_Y=bowlY(FUN.rt)+.55,lip24=bowlY(FUN.rt),grade24=(lip24-bowlY(FUN.rt-
 // of the bowl so the outside and inside lips meet it at different distances.
 function bed24(x,r){
  const d=Math.max(0,r-FUN.rt),y=CHUTE_Y-.203*x;
- return y+(bowlY(r)+d*(grade24+.095*d)-y)*smooth01((x-.04)/1.31);
+ return y+(bowlY(r)+d*(.135+.05*d)+(grade24-.135)*.125*(1-Math.exp(-d/.125))-y)*smooth01((x-.04)/1.31);
 }
 const lipFade24=r=>smooth01((r-FUN.rt-.052)/.42);
 const CHUTES=ENT.map(e=>{
@@ -4036,6 +4053,21 @@ const CHUTES=ENT.map(e=>{
  return{e,Q,defs,visual:{path,w:W1,bank:defs.bank,bankSamples:defs.bankSamples,funnelInlet:true,castFeeder:true,radius24:rad},boxes};
 });
 const gates24=ENT.map(e=>e.gap);
+const swingDoors=gates24.map(angle=>({angle,openedAt:-10,pivot:null}));
+function checkMouth(b,dx,dz,r){
+ if(r<FUN.rt-R-.035||r>FUN.rt+.42||b.p.y<lip24-.10||b.p.y>lip24+FUN.wh+R)return;
+ const a=Math.atan2(dz,dx),radial=(b.v.x*dx+b.v.z*dz)/r;
+ for(const door of swingDoors){
+  if(Math.abs(Math.atan2(Math.sin(a-door.angle),Math.cos(a-door.angle)))>.22)continue;
+  // The hinged wire swings inward. Only the closed backstop resists an outward crossing.
+  if(radial<-.02&&r>FUN.rt-.05){
+   if(!b.ghost)door.openedAt=SPINT;
+  }else if(radial>0&&r<=FUN.rt+.005&&r>FUN.rt-R&&
+          (b.ghost||SPINT-door.openedAt>.25)){
+   contact(-dx/r,0,-dz/r,r+R-FUN.rt,.10,.08,'rail');
+  }
+ }
+}
 function bedContact24(p,dx,dz,r){
  if(r<FUN.rt-.006||r>FUN.rt+1.3||p.y<lip24-.06||p.y>CHUTE_Y+.23)return;
  for(const {e,Q} of CHUTES){
@@ -4241,13 +4273,13 @@ function contact(nx,ny,nz,pen,e,mu,material='enamel'){const p=cb.p,v=cb.v,w=cb.w
  const u=Math.hypot(ux,uy,uz);if(u<1e-8)return;ux/=u;uy/=u;uz/=u;
  const J=Math.min(Math.max(0,mu)*N*1.08,u/3.5);v.x-=ux*J;v.y-=uy*J;v.z-=uz*J;
  const k=J/(.4*R);w.x+=k*(ny*uz-nz*uy);w.y+=k*(nz*ux-nx*uz);w.z+=k*(nx*uy-ny*ux)}
-function rimWall(cx,cz,rt,rimY,wh,gap,gw,p){const dx=p.x-cx,dz=p.z-cz,rho=Math.hypot(dx,dz);
- if(p.y>rimY-.15&&p.y<rimY+wh+R&&rho>rt-R-.12&&rho<rt+R+.3){const an=Math.atan2(dz,dx);if(!((Array.isArray(gap)||p.y>rimY+.23)&&[].concat(gap).some(g=>Math.abs(Math.atan2(Math.sin(an-g),Math.cos(an-g)))<=gw))){const wr=rt+.08,dd=rho-wr;if(Math.abs(dd)<R+.08){const sg=dd>=0?1:-1;contact(sg*dx/rho,0,sg*dz/rho,R+.08-Math.abs(dd),rt===FUN.rt?.115:.35,rt===FUN.rt?.095:.2)}}}}
-function bowlHit(prof,cx,cz,rt,p,e,mu){const dx=p.x-cx,dz=p.z-cz,rho=Math.hypot(dx,dz),a=prof[0],last=prof.at(-1);if(rho>rt+R+.1||p.y>last[1]+.4||p.y<a[1]-.025)return;
+function rimWall(cx,cz,rt,rimY,wh,gap,gw,p,whirlpool=false){const dx=p.x-cx,dz=p.z-cz,rho=Math.hypot(dx,dz);
+ if(p.y>rimY-.15&&p.y<rimY+wh+R&&rho>rt-R-.12&&rho<rt+R+.3){const an=Math.atan2(dz,dx);if(!((Array.isArray(gap)||p.y>rimY+.23)&&[].concat(gap).some(g=>Math.abs(Math.atan2(Math.sin(an-g),Math.cos(an-g)))<=gw))){const wr=rt+.08,dd=rho-wr;if(Math.abs(dd)<R+.08){const sg=dd>=0?1:-1;contact(sg*dx/rho,0,sg*dz/rho,R+.08-Math.abs(dd),whirlpool?.065:rt===FUN.rt?.115:.35,whirlpool?.12:rt===FUN.rt?.095:.2)}}}}
+function bowlHit(prof,cx,cz,rt,p,e,mu,whirlpool=false){const dx=p.x-cx,dz=p.z-cz,rho=Math.hypot(dx,dz),a=prof[0],last=prof.at(-1);if(rho>rt+R+.1||p.y>last[1]+.4||p.y<a[1]-.025)return;
  // Closest point on the same smooth trumpet profile used by the rendered bowl.
  const span=rt-a[0],height=last[1]-a[1],depth=funnelDepth(rt),at=r=>a[1]+height*funnelShape((r-a[0])/span,depth);
  let lo=Math.max(a[0],rho-R-.005),hi=Math.min(rt,rho+R+.005);if(lo>hi||p.y-R>at(hi)||p.y+R<at(lo))return;let r=clamp(rho,lo,hi);for(let i=0;i<5;i++){const u=clamp((r-a[0])/span,0,1),y=at(r),m=height/span*funnelDerivative(u,depth),dd=height/(span*span)*funnelSecond(u,depth),f=r-rho+(y-p.y)*m,df=1+m*m+(y-p.y)*dd;if(f>0)hi=r;else lo=r;const nr=r-f/Math.max(.15,df);if(Math.abs(f)<1e-8)break;r=nr>lo&&nr<hi?nr:(lo+hi)/2;}const y=at(r),fx=rho-r,fy=p.y-y,d=Math.hypot(fx,fy);
- if(d<R&&d>1e-7&&rho>1e-7){inBowl=true;if(cb.present){ // The parcel rests on its face; retain the safe rounded envelope on the drain lip.
+ if(d<R&&d>1e-7&&rho>1e-7){inBowl=whirlpool?2:true;if(cb.present){ // The parcel rests on its face; retain the safe rounded envelope on the drain lip.
  const u=clamp((r-a[0])/span,0,1),slope=height/span*funnelDerivative(u,depth),norm=Math.hypot(1,slope),nx=-dx*slope/(rho*norm),ny=1/norm,nz=-dz*slope/(rho*norm),signed=(rho-r)*(-slope/norm)+(p.y-y)*ny;
  if(signed>=-.025){contact(nx,ny,nz,Math.max(0,R-signed),.045,mu,'enamel');return;}}
  contact(dx*fx/(rho*d),fy/d,dz*fx/(rho*d),R-d,e,mu)}}
@@ -4319,8 +4351,8 @@ function stepBall(b){cb=b;const p=b.p,v=b.v;b.elapsed=(b.elapsed||0)+H;b.rideTan
   if(p.x<-ISL+R)contact(1,0,0,-ISL+R-p.x,.3,.2);if(p.x>ISL-R)contact(-1,0,0,p.x-ISL+R,.3,.2);
   if(p.z<-ISL+R)contact(0,0,1,-ISL+R-p.z,.3,.2);if(p.z>ISL-R)contact(0,0,-1,p.z-ISL+R,.3,.2);
   const dx=p.x-FUN.x,dz=p.z-FUN.z,rho=Math.hypot(dx,dz);
-  if(W.yards25)for(const yard of W.yards25)yardContact25(b,yard);bedContact24(p,dx,dz,rho);bowlHit(PROF,FUN.x,FUN.z,FUN.rt,p,.2,.45);for(const w of W.bowls){bowlHit(w.prof,w.x,w.z,w.rt,p,w.rt===1.34?.035:.2,w.rt===1.34?.20:.45);rimWall(w.x,w.z,w.rt,w.rimY,w.wh,w.gap,w.gw,p)}
-  rimWall(FUN.x,FUN.z,FUN.rt,bowlY(FUN.rt),FUN.wh,gates24,.22,p);
+  if(W.yards25)for(const yard of W.yards25)yardContact25(b,yard);bedContact24(p,dx,dz,rho);bowlHit(PROF,FUN.x,FUN.z,FUN.rt,p,.055,.45);for(const w of W.bowls){bowlHit(w.prof,w.x,w.z,w.rt,p,w.whirlpool||w.rt===1.34?.035:.2,w.rt===1.34?.20:.45,w.whirlpool);rimWall(w.x,w.z,w.rt,w.rimY,w.wh,w.gap,w.gw,p,w.whirlpool)}
+  rimWall(FUN.x,FUN.z,FUN.rt,bowlY(FUN.rt),FUN.wh,gates24,.22,p);checkMouth(b,dx,dz,rho);
   if(p.y>1.45&&p.y<FUN.yb&&rho>.001&&rho<.72){const rr=.35+.20*smooth01((p.y-1.45)/.55),pen=rho+R-rr;if(pen>0&&pen<.28)contact(-dx/rho,0,-dz/rho,pen,.04,.14)}
   for(const w of W.bowls){const a=w.prof[0],dy=p.y-a[1],x=p.x-w.x,z=p.z-w.z,r=Math.hypot(x,z);if(dy<0&&dy>-.37&&r>.001&&r<a[0]+.13){const rr=Math.min(a[0],.35)+(a[0]-Math.min(a[0],.35))*smooth01((dy+.37)/.37),pen=r+R-rr;if(pen>0&&pen<.22)contact(-x/r,0,-z/r,pen,.035,.13)}}
   for(const q of nearbyBoxes(p)){if(q.halfProxy||q.adapterProxy)continue;const ex=p.x-q.wc[0],ey=p.y-q.wc[1],ez=p.z-q.wc[2],rr=q.r2||Math.pow(Math.hypot(q.h[0],q.h[1],q.h[2])+R,2);if(ex*ex+ey*ey+ez*ez>rr)continue;
@@ -4360,7 +4392,11 @@ function stepBall(b){cb=b;const p=b.p,v=b.v;b.elapsed=(b.elapsed||0)+H;b.rideTan
  if(touching){let c=1-(b.present?(b.railContactFrame?.010:.017):inBowl?(p.y>FUN.yb&&Math.hypot(p.x-FUN.x,p.z-FUN.z)<FUN.rt+.01?.113:.07):b.railContactFrame?.012:CRR)*H;if(!inBowl&&!b.present&&!b.machineWaiting){const speed=Math.hypot(v.x,v.y,v.z);
  // Dry rolling loss, bounded at rest. Leave drops and airborne motion free of contact drag.
  if(speed>0)c=Math.max(0,c-H*(b.railContactFrame?.008:b.rollingSurface==='glass'?.013:.024)/speed);}
- if(inBowl){const m=Math.hypot(v.x,v.y,v.z);if(m>.05)c=Math.max(0,c-(b.present?.052:.22)*H/m)}v.x*=c;v.y*=c;v.z*=c;b.w.x*=c;b.w.y*=c;b.w.z*=c}
+ if(inBowl){
+ const m=Math.hypot(v.x,v.y,v.z);
+ const whirlContact=inBowl===2;
+ if(m>.05)c=Math.max(0,c-(whirlContact?(b.present?.14:.39):b.present?.052:.22)*H/m);
+}v.x*=c;v.y*=c;v.z*=c;b.w.x*=c;b.w.y*=c;b.w.z*=c}
  const dx=p.x-FUN.x,dz=p.z-FUN.z,rho=Math.hypot(dx,dz);
  if(rho<FUN.rt&&p.y<bowlY(FUN.rt)+.2&&p.y>FUN.yb-.1){const a=Math.atan2(dz,dx);if(b.la!==null){let d=a-b.la;if(d>PI)d-=2*PI;if(d<-PI)d+=2*PI;b.laps+=Math.abs(d)/(2*PI)}b.la=a}
  if(!b.done&&p.y<FUN.yb-.15&&rho<FUN.rh){b.done=1;HOOK.funnel(b)}
@@ -4504,15 +4540,15 @@ Object.assign(sun.shadow.camera,{left:-23,right:23,top:23,bottom:-23,near:1,far:
 const fillSun=new THREE.DirectionalLight(0x9ab1d9,.007);fillSun.position.set(-22,12,-11);scene.add(fillSun);
 let photoBusy=false,lens22=2,focal22=4.1;
 const MACRO_OPTS_KEY='marblewick.macroOpts.v1';
-const macroOpts={aperture:1.05,tiltShift:0.56,bokehGlow:1.25,autoFocus:true,manualFocus:3.6,motes:true,trail:true,telephoto:true,dynamicFov:true};
+const defaultOptics={occlusion:1,warmth:.12,exposure:0,bloom:1,vignette:.88,fringe:.16,band:.5,aperture:1.12,tiltShift:0.56,bokehGlow:1.25,autoFocus:true,manualFocus:3.6,trail:true,telephoto:true,dynamicFov:true};const macroOpts={...defaultOptics};
 try{const l=localStorage.getItem('marblewick.lens22');if(['0','1','2'].includes(l))lens22=+l;}catch(e){}
-try{const mo=JSON.parse(localStorage.getItem(MACRO_OPTS_KEY)||'null');if(mo&&typeof mo==='object')Object.assign(macroOpts,mo);}catch(e){}
+try{const mo=JSON.parse(localStorage.getItem(MACRO_OPTS_KEY)||'null');if(mo)for(const k of Object.keys(defaultOptics))if(typeof mo[k]===typeof defaultOptics[k])macroOpts[k]=mo[k];}catch(e){}
 function saveMacroOpts(){try{localStorage.setItem(MACRO_OPTS_KEY,JSON.stringify(macroOpts));}catch(e){}emitWorkshopState();}
 function emitWorkshopState(){try{window.dispatchEvent(new CustomEvent('marblewick-state',{detail:getWorkshopState()}));}catch(e){}}
 function lensHUD22(){
  const label=qualityMode===0?'Battery':['Clear','Mini','Macro'][lens22];
- $('glassMode22').textContent='Lens \xB7 '+label;$('lensDial22').textContent=label;
- $('lensDial22').setAttribute('aria-label','Lens \xB7 '+label+' \xB7 change depth of field');
+ $('glassMode22').textContent='Lens studio';$('lensDial22').textContent=label;
+ $('lensDial22').setAttribute('aria-label','Lens \xB7 '+label+' \xB7 open Lens studio');
  $('lensDial22').setAttribute('aria-pressed',String(lens22>0&&qualityMode!==0));
 }
 function setLens22(mode){
@@ -4531,8 +4567,8 @@ $('quality').addEventListener('click',()=>setTimeout(lensHUD22,5));
 const mwOrb={value:V(0,-10,0)},mwLight={value:V(1,1,1)};
 const skies=[
  // Exposure, ambient, sky, key, rim, sky colour, key colour, fog, fixture balance
- ['Twilight',.86,.029,.149,.305,.095,0x6b93f0,0xffc88a,0x16203a,[1.07,.87,.68]],
- ['Candlelight',.80,.017,.084,.152,.069,0x7a89d1,0xffab55,0x291b2b,[1.28,.91,.57]],
+ ['Twilight',.80,.023,.119,.279,.076,0x8394c8,0xffbd80,0x1c1929,[1.12,.88,.65]],
+ ['Candlelight',.76,.016,.080,.145,.061,0x8789b7,0xffad62,0x251925,[1.29,.94,.60]],
  ['Moonlight',.77,.018,.151,.34,.09,0x456edd,0x729dff,0x1d3158,[.94,.85,1.04]],
  ['Daylight',.93,.058,.335,.54,.125,0xc3daf7,0xfff3da,0x64798f,[.92,.97,1.03]]
 ];
@@ -4553,66 +4589,6 @@ function chooseSky(i){setSky(i);try{localStorage.setItem('marblewick_light',Stri
 $('ambience').onclick=()=>chooseSky((skyIndex+1)%skies.length);
 for(const el of document.querySelectorAll('[data-sky]'))el.onclick=()=>chooseSky(+el.dataset.sky);
 setSky(skyIndex);
-const macroMotes=(()=>{
- const COUNT=420,pos=new Float32Array(COUNT*3),seed=new Float32Array(COUNT*3);
- for(let i=0;i<COUNT;i++){
-  pos[i*3]=(Math.random()-.5)*16;
-  pos[i*3+1]=(Math.random()-.5)*9;
-  pos[i*3+2]=(Math.random()-.5)*16;
-  seed[i*3]=Math.random()*6.2831;
-  seed[i*3+1]=0.4+Math.random()*0.9;
-  seed[i*3+2]=Math.random();
- }
- const geo=new THREE.BufferGeometry();
- geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
- geo.setAttribute('aSeed',new THREE.BufferAttribute(seed,3));
- const mat=new THREE.ShaderMaterial({
-  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,
-  uniforms:{
-   uTime:{value:0},uCamPos:{value:new THREE.Vector3()},uFocal:{value:4.0},
-   uAperture:{value:1.0},uPixelRatio:{value:1.0},uTintA:{value:new THREE.Color(0xffe1a8)},uTintB:{value:new THREE.Color(0xbfe4ff)}
-  },
-  vertexShader:[
-   "attribute vec3 aSeed;",
-   "uniform float uTime,uFocal,uAperture,uPixelRatio;",
-   "uniform vec3 uCamPos;",
-   "varying float vAlpha,vCoc,vTone;",
-   "void main(){",
-   " vec3 box=vec3(16.0,9.0,16.0);",
-   " vec3 drift=position+vec3(sin(uTime*0.32*aSeed.y+aSeed.x)*0.65,-uTime*0.26*aSeed.y+cos(uTime*0.41+aSeed.x)*0.22,cos(uTime*0.29*aSeed.y+aSeed.x)*0.65);",
-   " vec3 rel=mod(drift-uCamPos+box*0.5,box)-box*0.5;",
-   " vec3 worldPos=uCamPos+rel;",
-   " vec4 mv=viewMatrix*vec4(worldPos,1.0);",
-   " float z=max(0.18,-mv.z);",
-   " float coc=clamp(abs(z-uFocal)/max(0.7,uFocal*0.55),0.0,1.0)*clamp(uAperture,0.0,1.4);",
-   " float edgeFade=smoothstep(8.0,4.5,length(rel.xz))*smoothstep(0.22,0.85,z);",
-   " vAlpha=edgeFade*(0.24+0.34*aSeed.z)*(1.0-0.55*coc);",
-   " vCoc=coc;vTone=aSeed.z;",
-   " float baseSize=(14.0+16.0*aSeed.z)*(1.0+2.3*coc);",
-   " gl_PointSize=clamp(baseSize*uPixelRatio/z,1.5,42.0);",
-   " gl_Position=projectionMatrix*mv;",
-   "}"
-  ].join("\\n"),
-  fragmentShader:[
-   "uniform vec3 uTintA,uTintB;",
-   "varying float vAlpha,vCoc,vTone;",
-   "void main(){",
-   " vec2 p=gl_PointCoord*2.0-1.0;",
-   " float r=dot(p,p);",
-   " if(r>1.0)discard;",
-   " float soft=pow(1.0-r,mix(2.1,1.15,vCoc));",
-   " float rim=smoothstep(0.35,0.85,r)*(1.0-smoothstep(0.85,1.0,r))*0.35*vCoc;",
-   " vec3 col=mix(uTintB,uTintA,smoothstep(0.2,0.85,vTone));",
-   " gl_FragColor=vec4(col,(soft+rim)*vAlpha);",
-   "}"
-  ].join("\\n")
- });
- const pts=new THREE.Points(geo,mat);
- pts.frustumCulled=false;pts.renderOrder=12;pts.name='Macro floating motes';
- scene.add(pts);
- return pts;
-})();
-
 const marbleTrail=(()=>{
  const MAX_BALLS=4,SEG=32,TOTAL=MAX_BALLS*SEG;
  const pos=new Float32Array(TOTAL*3),col=new Float32Array(TOTAL*3),age=new Float32Array(TOTAL);
@@ -4711,13 +4687,63 @@ const hearthGlow=mkT(64,64,(g,w,h)=>{const a=g.createRadialGradient(w/2,h/2,0,w/
 const goldM=std({color:0x9d774b,metalness:.58,roughness:.34}),flames=[],gears=[];
 // ---- room ----
 const brick=mkT(512,512,(g,w,h)=>{g.fillStyle='#372a25';g.fillRect(0,0,w,h);for(let y=0;y<8;y++)for(let x=-1;x<4;x++){const px=x*128+(y%2)*64+3,py=y*64+3,l=23+Math.random()*10;const gr=g.createLinearGradient(0,py,0,py+58);gr.addColorStop(0,\`hsl(15,34%,\${l+5}%)\`);gr.addColorStop(.12,\`hsl(13,36%,\${l}%)\`);gr.addColorStop(.88,\`hsl(11,34%,\${l-2}%)\`);gr.addColorStop(1,\`hsl(9,30%,\${l-7}%)\`);g.fillStyle=gr;g.fillRect(px,py,122,58);g.save();g.beginPath();g.rect(px,py,122,58);g.clip();for(let k=0;k<260;k++){g.fillStyle=k%2?'#f6c89810':'#100a0817';g.fillRect(px+Math.random()*122,py+Math.random()*58,1+Math.random()*6,1+Math.random()*2)}g.restore()}},4.3,2);
-const flo=mkT(512,512,(g,w,h)=>{g.fillStyle='#302318';g.fillRect(0,0,w,h);for(let y=0;y<8;y++)for(let x=-1;x<4;x++){const px=x*128+(y%2)*64+1,py=y*64+1,l=24+Math.random()*9,gr=g.createLinearGradient(0,py,0,py+62);gr.addColorStop(0,\`hsl(28,38%,\${l+5}%)\`);gr.addColorStop(.12,\`hsl(26,37%,\${l}%)\`);gr.addColorStop(.9,\`hsl(25,36%,\${l-2}%)\`);gr.addColorStop(1,\`hsl(24,32%,\${l-6}%)\`);g.fillStyle=gr;g.fillRect(px,py,126,62);g.save();g.beginPath();g.rect(px,py,126,62);g.clip();for(let j=0;j<30;j++){const yy=py+Math.random()*62;g.strokeStyle=j%3?'#39241831':'#deb07a25';g.lineWidth=.6+Math.random()*.7;g.beginPath();g.moveTo(px-5,yy);g.bezierCurveTo(px+34,yy+Math.sin(j)*4,px+85,yy-Math.cos(j)*3,px+131,yy+1);g.stroke()}g.restore();for(const xx of [px+5,px+120]){g.fillStyle='#27190f88';g.beginPath();g.arc(xx,py+9,1.4,0,2*PI);g.fill()}}},9,7);
-mesh(new THREE.BoxGeometry(ISL*2,1.2,ISL*2),std({map:flo,roughness:.45}),0,-.6,0).castShadow=false;
+// A tile of staggered walnut boards. Repeat the same cut board across both
+// edges of the tile and bend the fibres locally around occasional knots.
+const flo=mkT(1024,1024,(g,w,h)=>{
+ let seed=23427;
+ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+ const H=h/16;
+ g.fillStyle='#452b20';g.fillRect(0,0,w,h);
+ for(let row=0;row<16;row++){
+  const n=row%3===1?2:3,y=row*H,start=w*((row*.382+.14*rand())%1);
+  let left=start;
+  for(let i=0;i<n;i++){
+   const right=start+(i+1+(i===n-1?0:.38*(rand()-.5)))*w/n,L=right-left;
+   const b=rand()*8,hue=20+rand()*6,knot=rand()<.27,kx=L*(.25+.5*rand()),ky=(.2+.6*rand())*H;
+   const fibreSeed=seed;
+   for(const xx of [left,left-w]){
+    seed=fibreSeed;
+    g.save();g.translate(xx,y);g.beginPath();g.rect(.85,1,L-1.25,H-1.7);g.clip();
+    const wash=g.createLinearGradient(0,0,0,H);
+    for(const [f,l] of [[0,34],[.05,29],[.27,28],[.78,29],[1,24]])wash.addColorStop(f,'hsl('+hue+',37%,'+(l+b)+'%)');
+    g.fillStyle=wash;g.fillRect(0,0,L,H);
+    const wave=rand()*6.28,tilt=rand()*8-4;
+    for(let j=0;j<83;j++){
+     const a=rand()*(H+16)-8,phase=rand()*6.28;
+     g.lineWidth=.4+rand()**4*2.7;
+     g.strokeStyle=rand()<.42?'rgba(250,193,127,.074)':'rgba(43,19,12,.105)';
+     g.beginPath();
+     for(let x=0;x<L+6;x+=5){
+      const t=x/L,dy=a-ky;
+      const bow=knot?Math.sign(dy)*9*Math.exp(-((x-kx)**2/1700+dy*dy/280)):0;
+      const v=a+tilt*t+bow+2.6*Math.sin(t*5+wave+a*.038)+.56*Math.sin(t*19+phase)+rand()*.42;
+      if(x===0)g.moveTo(x,v);else g.lineTo(x,v);
+     }
+     g.stroke();
+    }
+    if(knot){
+     g.fillStyle='#341e1660';g.beginPath();g.ellipse(kx,ky,13,3.5,0,0,PI*2);g.fill();
+     g.strokeStyle='#43231466';g.lineWidth=1;g.beginPath();g.ellipse(kx,ky,19,5.5,0,0,PI*2);g.stroke();
+    }
+    g.fillStyle='#ffd7ad36';g.fillRect(1,1,L,1);g.fillRect(1,1,1,H);
+    g.restore();
+   }
+   left=right;
+  }
+ }
+},5,7);
+// Use the same board scale on the small platform and on the workshop floor.
+function walnutDeck(width,depth){
+ const map=flo.clone();map.repeat.set(width/8,depth/5.71);map.needsUpdate=true;
+ const m=std({map,roughness:.54,metalness:.018});m.userData.noArtisanTexture=true;
+ return m;
+}
+mesh(new THREE.BoxGeometry(ISL*2,1.2,ISL*2),walnutDeck(ISL*2,ISL*2),0,-.6,0).castShadow=false;
 {const hid=bas(0x000000,{visible:false}),wm=std({map:brick,side:THREE.BackSide,roughness:.96});
  const w=new THREE.Mesh(new THREE.BoxGeometry(ISL*2,ROOMH,ISL*2),[wm,wm,hid,hid,wm,wm]);w.position.y=ROOMH/2;w.receiveShadow=true;scene.add(w);
- const neon=bas(0xc41e30),cy=bas(0x2fbf5f);
- [ISL-.06,-ISL+.06].forEach(z=>{mesh(new THREE.BoxGeometry(ISL*2,.1,.1),neon,0,.3,z,false);mesh(new THREE.BoxGeometry(ISL*2,.1,.1),cy,0,ROOMH-.4,z,false)});
- [ISL-.06,-ISL+.06].forEach(x=>{mesh(new THREE.BoxGeometry(.1,.1,ISL*2),neon,x,.3,0,false);mesh(new THREE.BoxGeometry(.1,.1,ISL*2),cy,x,ROOMH-.4,0,false)});
+ const skirting=std({color:0x855733,roughness:.56,metalness:.21}),cornice=std({color:0x785236,roughness:.60});
+ [ISL-.06,-ISL+.06].forEach(z=>{mesh(new THREE.BoxGeometry(ISL*2,.1,.1),skirting,0,.3,z,false);mesh(new THREE.BoxGeometry(ISL*2,.1,.1),cornice,0,ROOMH-.4,z,false)});
+ [ISL-.06,-ISL+.06].forEach(x=>{mesh(new THREE.BoxGeometry(.1,.1,ISL*2),skirting,x,.3,0,false);mesh(new THREE.BoxGeometry(.1,.1,ISL*2),cornice,x,ROOMH-.4,0,false)});
  const winTex=v=>mkT(256,512,(g,w,h)=>{const rr=(a,b)=>a+Math.random()*(b-a),arch=()=>{g.beginPath();g.moveTo(14,h);g.lineTo(14,140);g.arc(128,140,114,PI,0);g.lineTo(242,h);g.closePath()};g.save();arch();g.clip();
  const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#06112e');gr.addColorStop(.5,'#183a78');gr.addColorStop(.8,'#3f6fb5');gr.addColorStop(1,'#bcd4f5');g.fillStyle=gr;g.fillRect(0,0,w,h);
  if(v===2)for(let k=0;k<3;k++){const a=g.createLinearGradient(0,40+k*30,0,200+k*30);a.addColorStop(0,'rgba(60,255,150,0)');a.addColorStop(.5,'rgba('+(60+k*40)+',255,'+(150-k*30)+',.35)');a.addColorStop(1,'rgba(60,255,150,0)');g.fillStyle=a;g.beginPath();g.moveTo(0,80+k*30);g.bezierCurveTo(80,20+k*30,170,140+k*30,256,60+k*30);g.lineTo(256,200+k*30);g.bezierCurveTo(170,260+k*30,80,150+k*30,0,210+k*30);g.fill()}
@@ -4744,7 +4770,77 @@ const wmats=[0,1,2].map(v=>bas(0xffffff,{map:winTex(v),transparent:true}));var W
   [-.75,.75].forEach(x=>{ad(new THREE.CylinderGeometry(.06,.06,.32,8),std({color:0xfff1c9}),x,-2.0,.3);const f=new THREE.Mesh(new THREE.ConeGeometry(.05,.16,6),bas(0xffc040));f.position.set(x,-1.76,.3);wg.add(f);flames.push(f)});
   ad(new THREE.TorusGeometry(.3,.08,8,18),wGr,0,-.58,.09);ad(new THREE.SphereGeometry(1,8,6),std({color:0xc41e30}),0,.02,.12,.11,.07,.05);
   ad(new THREE.SphereGeometry(1,8,6),std({color:0xc41e30}),-.2,2.2,.1,.2,.1,.1);ad(new THREE.SphereGeometry(1,8,6),std({color:0xc41e30}),.2,2.2,.1,.2,.1,.1);ad(new THREE.SphereGeometry(.09,8,6),goldM,0,2.2,.1)})}
- {const lampMetal=std({color:0x674a30,metalness:.58,roughness:.38}),lampBody=std({color:0x9c7e5d,roughness:.88,map:brick}),lampGlow=bas(0xffc378,{transparent:true,opacity:.9}),glass=std({color:0xf9d9b1,transparent:true,opacity:.14,roughness:.15,depthWrite:false}),postGeo=new THREE.CylinderGeometry(.018,.018,.46,8),bodyGeo=new THREE.CylinderGeometry(.18,.23,.66,12),baseGeo=new THREE.CylinderGeometry(.24,.28,.09,16),glassGeo=new THREE.CylinderGeometry(.17,.17,.43,16,1,true),capGeo=new THREE.ConeGeometry(.25,.18,16),flameGeo=new THREE.LatheGeometry([[0,0],[.065,.03],[.078,.11],[.041,.21],[0,.28]].map(q=>new THREE.Vector2(...q)),12);for(let i=-3;i<=3;i+=2)[ISL-.5,-ISL+.5].forEach(z=>{const x=i*3.8;mesh(bodyGeo,lampBody,x,.33,z);mesh(baseGeo,lampMetal,x,.70,z);mesh(glassGeo,glass,x,.94,z,false);mesh(capGeo,lampMetal,x,1.25,z);for(let k=0;k<4;k++){const a=PI/4+k*PI/2;mesh(postGeo,lampMetal,x+.17*Math.cos(a),.95,z+.17*Math.sin(a))}const f=mesh(flameGeo,lampGlow,x,.77,z,false);flames.push(f)})}}
+ {const lampMetal=std({color:0x674a30,metalness:.58,roughness:.38}),lampBody=std({color:0x9c7e5d,roughness:.88,map:brick}),lampGlow=bas(0xffc378,{transparent:true,opacity:.9}),glass=std({color:0xf9d9b1,transparent:true,opacity:.14,roughness:.15,depthWrite:false}),postGeo=new THREE.CylinderGeometry(.018,.018,.46,8),bodyGeo=new THREE.CylinderGeometry(.18,.23,.66,12),baseGeo=new THREE.CylinderGeometry(.24,.28,.09,16),glassGeo=new THREE.CylinderGeometry(.17,.17,.43,16,1,true),capGeo=new THREE.ConeGeometry(.25,.18,16),flameGeo=new THREE.LatheGeometry([[0,0],[.065,.03],[.078,.11],[.041,.21],[0,.28]].map(q=>new THREE.Vector2(...q)),12);for(let i=-3;i<=3;i+=2)[ISL-.5,-ISL+.5].forEach(z=>{const x=i*3.8;mesh(bodyGeo,lampBody,x,.33,z);mesh(baseGeo,lampMetal,x,.70,z);mesh(glassGeo,glass,x,.94,z,false);mesh(capGeo,lampMetal,x,1.25,z);for(let k=0;k<4;k++){const a=PI/4+k*PI/2;mesh(postGeo,lampMetal,x+.17*Math.cos(a),.95,z+.17*Math.sin(a))}const f=mesh(flameGeo,lampGlow,x,.77,z,false);f.userData.cozyEmitter={color:0xffb664,power:1.75,range:2.6,kind:"lantern"};flames.push(f)})}}
+// Recessed wall panels, rails and brass corner inlays share one instanced mesh.
+{
+ const parts=[],piece=new THREE.Object3D(),turn=new THREE.Matrix4();
+ for(let i=0;i<4;i++){
+  turn.makeRotationY(i*PI/2);
+  function trim(x,y,z,w,h,d,color){
+   piece.position.set(x,y,-ISL+z);piece.scale.set(w,h,d);piece.updateMatrix();
+   parts.push([piece.matrix.clone().premultiply(turn),new THREE.Color(color)]);
+  }
+  for(let n=0;n<20;n++){
+   const x=-19+n*2;
+   if(!i&&Math.abs(x)<3)continue;
+   trim(x,1,.036,1.994,2,.06,[0x493329,0x563a2b,0x503729,0x4b3429][(n*7+i)%4]);
+   trim(x,1.06,.072,1.68,1.35,.046,0x263d36);
+   for(const s of [-1,1]){
+    trim(x+s*.84,1.06,.098,.038,1.38,.032,0x916137);
+    trim(x,1.06+s*.67,.098,1.67,.036,.032,0x916137);
+   }
+   trim(x-.99,1,.075,.12,2,.10,0x735038);
+   trim(x,1.96,.09,2,.156,.157,0x765036);
+   trim(x,1.86,.097,2,.028,.10,0xc49c58);
+   trim(x,.137,.089,2,.27,.14,0x442e24);
+  }
+ }
+ const oak=std({roughness:.58,metalness:.06}),panels=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),oak,parts.length);
+ oak.userData.noArtisanTexture=true;
+ parts.forEach(([m,c],i)=>{panels.setMatrixAt(i,m);panels.setColorAt(i,c)});
+ panels.name='Walnut wainscot';panels.frustumCulled=false;scene.add(panels);
+}
+// Soft footprints are baked only when the workshop layout changes. Broad
+// falloff around walls remains stable even when the camera is close to a corner.
+const [contactCanvas,contactCtx]=cnv(512,512),floorMask=new THREE.CanvasTexture(contactCanvas);
+const floorShade=mesh(new THREE.PlaneGeometry(40,40),bas(0x150e10,{map:floorMask,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),0,.004,0,false);
+floorShade.rotation.x=-PI/2;
+function* bakeFloorShadows(){
+ const [buf,ctx]=cnv(512,512);
+ const [stamp,ink]=cnv(64,64),grad=ink.createRadialGradient(32,32,0,32,32,32);
+ grad.addColorStop(0,'#000f');grad.addColorStop(.48,'#0009');grad.addColorStop(1,'#0000');
+ ink.fillStyle=grad;ink.fillRect(0,0,64,64);
+ ctx.translate(256,256);ctx.scale(12.8,12.8);
+ for(let i=0;i<4;i++){
+  const g=ctx.createLinearGradient(0,-20,0,-18.6);
+  g.addColorStop(0,'#000e');g.addColorStop(.26,'#0005');g.addColorStop(1,'#0000');
+  ctx.fillStyle=g;ctx.fillRect(-20,-20,40,1.4);ctx.rotate(PI/2);
+ }
+ const box=new THREE.Box3(),m=new THREE.Matrix4(),stack=[scene],printed=new Set();
+ let work=0;
+ while(stack.length){
+  const o=stack.pop();if(!o.visible)continue;
+  for(const child of o.children)stack.push(child);
+  if((++work&255)===0)yield;
+  if(!o.isMesh||o===floorShade||o.material?.transparent||!o.geometry?.boundingBox&&o.geometry?.attributes?.position?.count>20000)continue;
+  if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+  const count=o.isInstancedMesh?o.count:1;
+  for(let j=0;j<count;j++){
+   if(o.isInstancedMesh){if((j&255)===255)yield;o.getMatrixAt(j,m);m.premultiply(o.matrixWorld)}else m.copy(o.matrixWorld);
+   box.copy(o.geometry.boundingBox).applyMatrix4(m);
+   if(box.min.y>.30||box.max.y<.055)continue;
+   const x=(box.max.x+box.min.x)/2,z=(box.max.z+box.min.z)/2,w=box.max.x-box.min.x,d=box.max.z-box.min.z;
+   if(w>16||d>16||w+d<.12)continue;
+   const key=Math.round(x*8)+','+Math.round(z*8)+','+Math.round(w+d);
+   if(printed.has(key))continue;printed.add(key);
+   const a=.73*w+.23,b=.73*d+.23;
+   ctx.globalAlpha=.86-.55*clamp(box.min.y/.30,0,1);
+   ctx.drawImage(stamp,x-a,z-b,2*a,2*b);
+  }
+ }
+ contactCtx.clearRect(0,0,512,512);contactCtx.drawImage(buf,0,0);floorMask.needsUpdate=true;
+}
+
 // decor islands
 const decor=[],orbit=[],falls=[];
 let funBowl,funSpiral,funVortex,funSpark,funNm,funCm;const funSD=[];
@@ -4796,8 +4892,8 @@ const fadeT=mkT(8,128,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addC
 }
 
 // ---- top walkway (flush with the stage) ----
-{const deck=std({map:flo,roughness:.5}),side=std({map:brick,roughness:.8}),cyN=bas(0x4fe3ff),mgN=bas(0xff4fd8),lamp=bas(0xffe7a0);
- FIX.filter(b=>b.ring).forEach(b=>{const m=new THREE.Mesh(new THREE.BoxGeometry(b.h[0]*2,b.h[1]*2,b.h[2]*2),[side,side,deck,side,side,side]);m.position.set(b.wc[0],b.wc[1],b.wc[2]);m.castShadow=m.receiveShadow=true;scene.add(m);
+{const side=std({map:brick,roughness:.8}),cyN=bas(0x4fe3ff),mgN=bas(0xff4fd8),lamp=bas(0xffe7a0);
+ FIX.filter(b=>b.ring).forEach(b=>{const deck=walnutDeck(b.h[0]*2,b.h[2]*2),m=new THREE.Mesh(new THREE.BoxGeometry(b.h[0]*2,b.h[1]*2,b.h[2]*2),[side,side,deck,side,side,side]);m.position.set(b.wc[0],b.wc[1],b.wc[2]);m.castShadow=m.receiveShadow=true;scene.add(m);
   const long=b.h[0]>b.h[2],L=(long?b.h[0]:b.h[2])*2,os=Math.sign(long?b.wc[2]:b.wc[0]);
   [-1,1].forEach(sg=>{const e=new THREE.Mesh(long?new THREE.BoxGeometry(L,.03,.06):new THREE.BoxGeometry(.06,.03,L),sg===os?cyN:mgN);e.position.set(b.wc[0]+(long?0:sg*(b.h[0]-.05)),PL.h+.016,b.wc[2]+(long?sg*(b.h[2]-.05):0));scene.add(e)});
   const n=Math.max(1,Math.round(L/4));for(let i=0;i<=n;i++){const t=-L/2+L*i/n,px=b.wc[0]+(long?t:os*(b.h[0]-.12)),pz=b.wc[2]+(long?os*(b.h[2]-.12):t);
@@ -4929,6 +5025,15 @@ function sweep(g,def,floorM,railM,glassM,w){const pts=def.path.map(V3),up0=V3(de
  if(def.glass&&!def.ups&&!def.up&&!def.loopGuard){const shared=tubeFrames(def),fs=shared.frames;for(let i=0;i<=N;i++){const a=i/N*(fs.length-1),j=Math.min(fs.length-2,Math.floor(a)),u=a-j,A=fs[j],B=fs[j+1],p=V3(A.p).lerp(V3(B.p),u),t=V3(A.t).lerp(V3(B.t),u).normalize(),z=V3(A.z).lerp(V3(B.z),u);z.addScaledVector(t,-z.dot(t)).normalize();const n=z.clone().cross(t).normalize();F[i]={p,t,z,n,d:i/N*length,w:w};}}
  const at=(f,z,y)=>{
  const p=f.p.clone().addScaledVector(f.z,z).addScaledVector(f.n,y);
+ if(def.whirlRim){
+  const {c,rt,rh,k}=def.whirlRim;
+  // Trim each longitudinal strip independently to follow the circular mouth.
+  const limit=c[0]-Math.sqrt(Math.max(0,(rt-.025)**2-(p.z-c[2])**2));
+  if(p.x>limit)p.x=limit;
+  const r=Math.hypot(p.x-c[0],p.z-c[2]),fade=smooth01((r-rt-.02)/.38);
+  const bed=f.p.y+f.z.y*z,lip=funnelHeight(r,c[1],rh,rt,k);
+  p.y=bed+(lip-.006-bed)*smooth01((rt+.21-r)/.23)+(p.y-bed)*(y>0?fade:1);
+ }
  if(def.mergeBowl){
   const {c,rh,rt,k}=def.mergeBowl,r=Math.hypot(p.x-c[0],p.z-c[2]),lip=funnelHeight(r,c[1],rh,rt,k);
   const taper=smooth01((rt+.34-r)/.34),base=f.p.y+f.z.y*z;
@@ -4973,7 +5078,7 @@ function sweep(g,def,floorM,railM,glassM,w){const pts=def.path.map(V3),up0=V3(de
  }else if(def.wallRide){const profile=d=>{const p=F[Math.round(clamp(d/length,0,1)*N)].p;return wallProfile(def.wallRide,clamp(Math.atan2(p.x,WALL_R-def.wallRide*p.z)/WALL_A,0,1))};skin((w,d)=>shellProfile(profile(d),.046),floorM);for(const k of [-1,1])skin((w,d)=>{const q=profile(d)[k<0?0:45];return circleProfile(q[0]+k*.022,q[1],.021,22)},railM);
  }else if(def.halfpipe){skin((w,d)=>shellProfile(halfInner(F[Math.round(d/length*N)].p.x,def),.046),floorM);for(const k of [-1,1])skin((w,d)=>{const a=halfShape(F[Math.round(d/length*N)].p.x,def);return circleProfile(a.shift+k*(a.w/2+.022),a.h,.021,22)},railM);}
  else if(def.gravityLoop){const guard=new THREE.MeshPhysicalMaterial({color:0xafd4df,transparent:true,opacity:floorM.transparent?.18:.20,side:THREE.DoubleSide,roughness:.10,depthWrite:false,metalness:.06});const pr=()=>Array.from({length:49},(_,i)=>{const a=PI*i/48;return[.30*Math.cos(a),.30+.30*Math.sin(a)]});skin(pr,guard);skin(()=>shellProfile(Array.from({length:49},(_,i)=>{const a=PI+PI*i/48;return[.30*Math.cos(a),.30+.30*Math.sin(a)]}),.035),floorM);for(const k of [-1,1])skin(()=>circleProfile(k*.30,.30,.019,14),railM);const count=Math.max(8,Math.ceil(length/.48));for(let i=0;i<=count;i++){const f=F[Math.round(i/count*N)],q=new THREE.Mesh(new THREE.TorusGeometry(.315,.016,8,28),railM);q.position.copy(at(f,0,.30));q.quaternion.setFromUnitVectors(V(0,0,1),f.t);g.add(q);}}
- else{const fade=d=>def.castFeeder?1:def.funnelInlet?1-smooth01(clamp((d/length-(def.taperEnd?1-def.taperEnd:.78))/(def.taperEnd||.22),0,1)):1;if(def.auctionView){
+ else{const fade=d=>def.castFeeder||def.whirlRim?1:def.funnelInlet?1-smooth01(clamp((d/length-(def.taperEnd?1-def.taperEnd:.78))/(def.taperEnd||.22),0,1)):1;if(def.auctionView){
  const steps=mobileGPU?24:44,cut=Math.round(steps*.48),last=2*steps+8;
  const inner=(w,d)=>channelProfile(w,.17+(def.circularArc?-.029:.035)*smooth01(Math.min(d,length-d)/.50)).slice(0,last+1);
  const lower=floorM.clone();lower.color.setHex(0xc6d4d6);lower.map=null;lower.bumpMap=null;lower.roughness=.36;lower.metalness=.25;lower.userData.noArtisanTexture=true;
@@ -5021,7 +5126,7 @@ function syncSeams(ps){const candidates=ps.filter(p=>p.g.userData.sweep||p.g.use
 // ---- stage tower (start) ----
 const stageMat=std({map:brick,roughness:.85});
 {const SCX=(PL.x0+PL.x1)/2,SHX=(PL.x1-PL.x0)/2,SHZ=(PL.z1-PL.z0)/2;
- const top=std({map:flo,roughness:.5});const m=new THREE.Mesh(new THREE.BoxGeometry(SHX*2,PL.h,SHZ*2),[stageMat,stageMat,top,stageMat,stageMat,stageMat]);m.position.set(SCX,PL.h/2,0);m.castShadow=m.receiveShadow=true;scene.add(m);
+ const top=walnutDeck(SHX*2,SHZ*2);const m=new THREE.Mesh(new THREE.BoxGeometry(SHX*2,PL.h,SHZ*2),[stageMat,stageMat,top,stageMat,stageMat,stageMat]);m.position.set(SCX,PL.h/2,0);m.castShadow=m.receiveShadow=true;scene.add(m);
  mesh(new THREE.BoxGeometry(SHX*2+.12,.14,SHZ*2+.12),std({color:0x93704a,metalness:.45,roughness:.51}),SCX,PL.h-.08,0,false);
  // Timber and stone frontage, below the playable deck; all trim stays against the masonry.
  const timber=std({color:0x65452e,roughness:.67}),stoneTrim=std({color:0x77736b,roughness:.83}),beamG=new THREE.BoxGeometry(.19,PL.h-.45,.25);for(const z of [-4.8,-2.4,2.4,4.8]){mesh(beamG,timber,PL.x1+.085,(PL.h-.45)/2,z);mesh(new THREE.BoxGeometry(.30,.24,.40),stoneTrim,PL.x1+.12,.12,z);mesh(new THREE.BoxGeometry(.29,.21,.39),goldM,PL.x1+.10,PL.h-.55,z)}
@@ -5065,7 +5170,12 @@ const stageMat=std({map:brick,roughness:.85});
  const enamel=std({color:0x315d50,roughness:.43,metalness:.18,side:THREE.DoubleSide}),nm=std({color:0x99734c,metalness:.55,roughness:.35}),cm=std({color:0x438b91,metalness:.3,roughness:.35,emissive:0x1d5e64,emissiveIntensity:.22});
  const rr=FUN.rt+.08,ring=(r,y,t,m)=>{const q=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,96),m);q.rotation.x=Math.PI/2;q.position.y=y;g.add(q)};
  // Continuous turned cross-section, with a rounded integral lip instead of floating rods.
- const rimProfile=[[FUN.rt,rimY],[FUN.rt+.035,rimY+.014],[rr,rimY+.11],[rr+.027,rimY+.13],[rr+.055,rimY+.105],[rr+.065,rimY-.055],[FUN.rt+.035,rimY-.095]];
+ const rimProfile=[[FUN.rt,rimY]];
+ for(let j=0;j<=24;j++){
+  const a=2.38-j*3.95/24;
+  rimProfile.push([FUN.rt+.093+.078*Math.cos(a),rimY-.031+.095*Math.sin(a)]);
+ }
+ rimProfile.push([FUN.rt,rimY-.14]);
  const bowlShell=PROF.concat(PROF.slice().reverse().map(q=>[q[0],q[1]-.14]));bowlShell.push(PROF[0]);
  // Brass graduation rings inset into the receiving funnel.
  for(const r of [.78,.835,1.48,2.53,2.585,3.72,4.33,4.39]){
@@ -5104,6 +5214,8 @@ const stageMat=std({map:brick,roughness:.85});
  uvDial.needsUpdate=true;
 
  const feederPoints=CHUTES.flatMap(c=>c.visual.path.map(p=>{const v=M3.v(c.Q,...p);return [c.e.x+v[0]-FUN.x,c.e.z+v[2]-FUN.z]}));const mouthClear=(a,r=FUN.rt+.10,margin=.48)=>feederPoints.every(p=>Math.hypot(r*Math.cos(a)-p[0],r*Math.sin(a)-p[1])>margin);function rimSection(profile,mat,margin=.48){const N=480,verts=[],ix=[],M=profile.length;for(let i=0;i<=N;i++){const a=i*2*PI/N;for(const [r,y] of profile)verts.push(r*Math.cos(a),y,r*Math.sin(a));if(i&&mouthClear((i-.5)*2*PI/N,FUN.rt+.10,margin)){for(let j=0;j<M-1;j++){const p=(i-1)*M+j,q=p+M;ix.push(p,q,p+1,p+1,q,q+1)}}}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(ix);geo.computeVertexNormals();const o=new THREE.Mesh(geo,mat);g.add(o);return o;}rimSection(rimProfile,enamel,.38);
+ const gilded=std({color:0xe8b764,roughness:.27,metalness:.68,side:THREE.DoubleSide});
+ rimSection(Array.from({length:13},(_,i)=>[rr+.026*Math.cos(i*PI/6),rimY+.069+.021*Math.sin(i*PI/6)]),gilded,.38);
  ring(FUN.rh+.018,FUN.yb-.08,.030,nm);
  // Tall outside safety shield is smoothly moulded down into each opening. No free-floating ring.
  const wallM=std({color:0x315d50,roughness:.46,metalness:.15,side:THREE.DoubleSide});
@@ -5114,6 +5226,21 @@ const stageMat=std({map:brick,roughness:.85});
  const panelRuns=[];let run=[];const start=th[0];for(let i=0;i<=Nwall;i++){const a=start+i*2*PI/Nwall;if(!openAt(a))run.push(a);else if(run.length){panelRuns.push(run);run=[]}}if(run.length)panelRuns.push(run);
  function post(a){const h=FUN.wh-.075,o=new THREE.Mesh(new THREE.BoxGeometry(.068,h,.076),frame);o.position.copy(P(a,.075+h/2));o.rotation.y=-a;g.add(o);const foot=new THREE.Mesh(new THREE.BoxGeometry(.13,.10,.14),base);foot.position.copy(P(a,.075));foot.rotation.y=-a;g.add(foot);const ball=new THREE.Mesh(new THREE.SphereGeometry(.047,12,8),frame);ball.position.copy(P(a,FUN.wh));g.add(ball)}
  for(const as of panelRuns){if(as.length<2)continue;const verts=[],ix=[];as.forEach((a,i)=>{verts.push(...P(a,.08).toArray(),...P(a,FUN.wh).toArray());if(i){const j=2*i-2;ix.push(j,j+1,j+2,j+1,j+3,j+2)}});const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(ix);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,shield));for(const y of [.08,FUN.wh])g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(as.map(a=>P(a,y))),Math.max(8,as.length),y>.1?.035:.024,10,false),frame));const n=Math.max(1,Math.ceil((as.at(-1)-as[0])*rr/.43));for(let j=0;j<=n;j++)post(as[0]+(as.at(-1)-as[0])*j/n);}
+ // Hinged brass return guards spanning the three inlet gaps.
+ for(const door of swingDoors){
+  const anchor=new THREE.Group(),a=door.angle;
+  anchor.position.set(FUN.rt*Math.cos(a),rimY+.89,FUN.rt*Math.sin(a));
+  anchor.rotation.y=PI/2-a;g.add(anchor);
+  const pivot=new THREE.Group();anchor.add(pivot);door.pivot=pivot;
+  const bar=(parent,x,y,w,h,m)=>{
+   const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,.029),m);o.position.set(x,y,0);parent.add(o);
+  };
+  bar(anchor,0,0,1.94,.048,frame);
+  for(const x of [-.84,.84])bar(pivot,x,-.39,.024,.78,frame);
+  for(const y of [-.39,-.77])bar(pivot,0,y,1.70,.028,frame);
+  const pane=new THREE.Mesh(new THREE.PlaneGeometry(1.65,.74),shield);
+  pane.position.y=-.39;pivot.add(pane);
+ }
  // A string of jewel-coloured bulbs follows the actual upper handrail, stopping at all three mouths.
  {const colors=[0xff5363,0xffd180,0x63e5a7,0x78b6ff],bulbGeo=new THREE.SphereGeometry(.041,12,8),socketGeo=new THREE.CylinderGeometry(.038,.044,.067,10),wire=std({color:0x304d38,roughness:.81}),halo=mkT(64,64,(ctx,w,h)=>{const a=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);a.addColorStop(0,'rgba(255,255,255,.86)');a.addColorStop(.35,'rgba(255,255,255,.22)');a.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=a;ctx.fillRect(0,0,w,h)}),mats=colors.map(color=>new THREE.MeshBasicMaterial({color,toneMapped:false}));let k=0;
  for(const as of panelRuns){if(as.length<3)continue;const A=as[0],B=as.at(-1),L=(B-A)*rr;if(L<.30)continue;const n=Math.max(1,Math.floor(L/.31)),path=as.map(a=>V((rr+.044)*Math.cos(a),rimY+FUN.wh-.043,(rr+.044)*Math.sin(a)));g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),Math.max(8,as.length),.012,6,false),wire));for(let j=0;j<n;j++){const a=A+(B-A)*(j+.5)/n,rad=rr+.071,c=k++%4,pt=V(rad*Math.cos(a),rimY+FUN.wh+.047,rad*Math.sin(a)),socket=new THREE.Mesh(socketGeo,wire);socket.position.copy(pt).add(V(0,-.050,0));g.add(socket);const b=new THREE.Mesh(bulbGeo,mats[c]);b.position.copy(pt);b.scale.y=1.18;g.add(b);const h=new THREE.Sprite(new THREE.SpriteMaterial({map:halo,color:colors[c],transparent:true,opacity:.48,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}));h.position.copy(pt);h.scale.set(.27,.27,1);g.add(h);if(j%9===4)funnelFixtureLights.push([FUN.x+pt.x,pt.y,FUN.z+pt.z,colors[c],.40,.65]);}}
@@ -5219,7 +5346,11 @@ const artisanMaps=(()=>{
  function make(kind){const N=mobileGPU?(kind==='enamel'||kind==='snow'?512:256):(kind==='enamel'||kind==='snow'?1024:512);const [c,ctx]=cnv(N,N),[hc,hctx]=cnv(N,N),im=ctx.createImageData(N,N),rel=hctx.createImageData(N,N);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const u=x/N,v=y/N,n0=noise(u,v,5,5,1)-.5,n1=noise(u,v,18,18,3)-.5,n2=noise(u,v,64,64,8)-.5,n3=hash(x,y,5)-.5;let q=0,h=0,base=241,tint=[0,0,0];
  if(kind==='snow'){base=247;const crystal=Math.max(0,n3-.37);h=42*n0+23*n1+12*n2+5*n3;q=7*n0+6*n1+3.4*n2+1.4*n3+crystal*12;tint=[-2,1,5];}
  else if(kind==='papier'){const fibre=noise(u,v,34,140,37)-.5,fold=noise(u,v,8,11,31)-.5,wrinkle=noise(u,v,28,24,39)-.5;base=246;q=9*n0+10*fold+6*wrinkle+4*fibre+2*n3;h=44*n0+32*fold+24*wrinkle+16*fibre+5*n3;tint=[2,1,-1];}
- else if(kind==='wood'){const warp=.42*noise(u,v,5,4,9)+.15*Math.sin(2*PI*u),g=Math.sin(2*PI*(v*19+warp)),fine=Math.sin(2*PI*(v*57+warp*2));base=232;q=18*g+8*fine+15*n0+9*n2+4*n3;h=38*g+19*fine+26*n2;tint=[4,0,-5];}
+ else if(kind==='wood'){
+  const v1=v+.032*(noise(u,v,3,6,9)-.5)+.009*(noise(u,v,7,10,10)-.5);
+  const g=noise(u,v1,3,42,14)-.5,fine=noise(u,v1,11,110,15)-.5;
+  base=236;q=17*g+9*fine+12*n0+4*n3;h=19*g+14*fine+6*n2;tint=[4,0,-4];
+ }
  else if(kind==='cloth'){const weave=Math.cos(2*PI*x/4)*Math.cos(2*PI*y/4);base=240;q=8*weave+7*n1+5*n3;h=56*weave+22*n2;}
  else if(kind==='stone'){base=231;q=22*n0+27*n1+25*n2+9*n3;h=48*n0+58*n1+52*n2+25*n3;}
  else if(kind==='cookie'){const pore=Math.max(0,.24-noise(u,v,43,43,12));base=235;q=19*n0+23*n1+19*n2-64*pore;h=38*n1+35*n2-90*pore;tint=[3,0,-4];}
@@ -5227,7 +5358,7 @@ const artisanMaps=(()=>{
  else{const warp=.13*noise(u,v,12,8,19),grain=noise(u,(v+warp+1)%1,14,155,21)-.5,fine=noise(u,v,34,270,23)-.5;base=244;q=12*grain+7*fine+6*n1+4*n2+3*n3;h=11*grain+8*fine+6*n2+4*n3;tint=[1,0,-1];}
  const j=4*(y*N+x);for(let k=0;k<3;k++){im.data[j+k]=clamp(Math.round(base+q+tint[k]),0,255);rel.data[j+k]=clamp(Math.round(128+h),0,255);}im.data[j+3]=rel.data[j+3]=255;}ctx.putImageData(im,0,0);hctx.putImageData(rel,0,0);const repeat=kind==='enamel'?2:1;const color=tex(c,repeat,repeat),bump=tex(hc,repeat,repeat);color.minFilter=bump.minFilter=THREE.LinearMipmapLinearFilter;color.magFilter=bump.magFilter=THREE.LinearFilter;bump.encoding=THREE.LinearEncoding;return {color,bump};}
  return Object.fromEntries(['wood','cloth','stone','metal','cookie','snow','enamel','papier'].map(k=>[k,make(k)]));})();
-function artisanSurface(m,kind){if(!m?.isMeshStandardMaterial||m.userData.polishedRail||m.transparent||m.emissive?.getHex()&&m.emissiveIntensity>.3)return;const a=artisanMaps[kind];if(!a)return;if(!m.map)m.map=a.color;if(!m.bumpMap&&(!mobileGPU||kind==='snow'||kind==='wood'||kind==='metal')){m.bumpMap=a.bump;m.bumpScale=kind==='metal'?.0012:kind==='enamel'?.0010:kind==='cloth'?.003:kind==='snow'?.0033:.0037;}m.needsUpdate=true;}
+function artisanSurface(m,kind){if(!m?.isMeshStandardMaterial||m.userData.polishedRail||m.transparent||m.emissive?.getHex()&&m.emissiveIntensity>.3)return;const a=artisanMaps[kind];if(!a)return;if(!m.map)m.map=a.color;if(!m.bumpMap&&m.map===a.color&&(!mobileGPU||kind==='snow'||kind==='wood'||kind==='metal')){m.bumpMap=a.bump;m.bumpScale=kind==='metal'?.0012:kind==='enamel'?.0010:kind==='cloth'?.003:kind==='snow'?.0021:kind==='wood'?.0014:.0024;}m.needsUpdate=true;}
 function finishArtisan(g,type){const seen=new Set();g.traverse(o=>{if(!o.isMesh||!o.geometry?.attributes?.uv)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(!m?.isMeshStandardMaterial||seen.has(m))continue;seen.add(m);if(m.userData.polishedRail||m.userData.noArtisanTexture)continue;const c=m.color,hi=Math.max(c.r,c.g,c.b),lo=Math.min(c.r,c.g,c.b),kind=m.metalness>.42?'metal':hi>.68&&hi-lo<.20&&m.roughness>=.83?'snow':/^ginger/.test(type)&&c.r>c.g*1.2?'cookie':c.r>c.g*1.23&&c.g>c.b*1.15&&m.roughness>.62?'wood':m.roughness>.82?'stone':'enamel';artisanSurface(m,kind);if(!m.transparent&&!(m.emissiveIntensity>.3&&m.emissive?.getHex())){if(m.metalness>.35){m.envMap=envT;m.envMapIntensity=Math.min(.72,Math.max(m.envMapIntensity||0,.48));m.roughness=clamp(m.roughness,.23,.52);}else if(m.roughness<.68){m.envMap=envT;m.envMapIntensity=.25;}m.needsUpdate=true;}}});}
 const pm=(c,gh,x={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.4,metalness:.12,transparent:!!gh,opacity:gh?.5:1},x));
 const candyTex=mkT(64,64,(g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.fillStyle='#d6293e';for(let k=0;k<5;k++){g.beginPath();g.moveTo(0,k*32);g.lineTo(64,k*32-32);g.lineTo(64,k*32-16);g.lineTo(0,k*32+16);g.fill()}});
@@ -12806,6 +12937,7 @@ function mw46Seat(q,scale,seatY,yaw){
 })();
 
 
+let whirlDial=null;
 function buildMeshDetailed(type,gh,P0){const D=T[type],def=P0?.def||defOf(type,P0),g=new THREE.Group(),c=new THREE.Color(D.col).lerp(new THREE.Color([0x52695b,0x375b50,0x42676b,0x754e48,0x455551,0x795247,0x58665d,0x4c5d65,0x7b715f][D.cat]||0x53635b),D.cat===12?.015:D.cat===10?.12:D.cat===8?.16:D.cat===5?.12:.36),ems=c.clone().multiplyScalar(.008);g.userData.scenerySeed=P0?.sceneryVariant?[...P0.pos,P0.sceneryVariant]:P0?.pos||[];
  const baseCol=c.clone();if(!def.glass&&!def.rail)baseCol.offsetHSL(0,.02,.02);const mb=pm(baseCol.getHex(),gh,{emissive:ems,roughness:def.rail?.44:.52,metalness:def.rail?.12:.08,envMap:envT,envMapIntensity:.30}),mr=pm(0xd9a364,gh,{metalness:.76,roughness:.248,envMap:envT,envMapIntensity:1.34}),mp=pm(0xcbd4dc,gh,{metalness:.82,roughness:.28}),mg=def.glass?new (mobileGPU?THREE.MeshStandardMaterial:THREE.MeshPhysicalMaterial)({color:0xd2f3f7,transparent:true,opacity:gh?.30:.21,side:THREE.DoubleSide,roughness:mobileGPU?.08:.055,metalness:.06,...(mobileGPU?{}:{clearcoat:1,clearcoatRoughness:.02,transmission:0,ior:1.45}),envMap:envT,envMapIntensity:2.15,depthWrite:false}):pm(0xbfeaff,true,{opacity:.15,side:THREE.DoubleSide,metalness:.26,roughness:.14,depthWrite:false}),rings=[],spinM=[];
  if(!gh&&!def.rail&&!def.glass){mb.map=artisanMaps.enamel.color;mb.roughnessMap=null;mb.bumpMap=artisanMaps.enamel.bump;mb.bumpScale=mobileGPU?.00045:.0007;mb.envMapIntensity=.40;mb.roughness=.30;}if(def.glass&&!gh&&!type.startsWith("midnight")){mb.color.copy(c).lerp(new THREE.Color(0x53776c),D.cat===12?.035:.55);mb.roughness=.48;mb.metalness=.10;mb.envMapIntensity=.24;mb.map=artisanMaps.enamel.color;mb.roughnessMap=null;mb.bumpMap=artisanMaps.enamel.bump;mb.bumpScale=.00055;candleGlass(mg);mg.opacity=.17;mg.envMapIntensity=2.05;mg.roughness=.055;mg.metalness=.04;mg.color.setHex(0xe6fbff);if('thickness' in mg)mg.thickness=.26;if('attenuationDistance' in mg)mg.attenuationDistance=4.2;}if(type.startsWith("midnight")&&!def.cityFloor&&!def.signalGlass&&!def.freezerCavern&&!def.hw15Interior&&!def.mw13Interior){def.darkTube=true;mb.color.setHex(def.litTunnel===false?0x34433f:0x3d4a43);mb.roughness=.86;mb.metalness=.04;mb.emissive.setHex(def.litTunnel===false?0x030404:0x07100b);mb.emissiveIntensity=def.litTunnel===false?.02:.05;mr.color.setHex(0xb38a56);mr.metalness=.62;mr.roughness=.42;mg.color.setHex(def.litTunnel===false?0x171d1b:0x202822);if('transmission' in mg)mg.transmission=0;mg.transparent=!!gh;mg.opacity=gh?.26:1;mg.depthWrite=!gh;mg.roughness=.92;mg.metalness=.06;mg.envMapIntensity=.05;mg.emissive.setHex(def.litTunnel===false?0x030404:0x120d08);mg.emissiveIntensity=def.litTunnel===false?.02:.10;}
@@ -12858,7 +12990,7 @@ function buildMeshDetailed(type,gh,P0){const D=T[type],def=P0?.def||defOf(type,P
  if(/^(wideSweep|wideReturn|wideChicane|wideValley|compoundCurve|longReturn)/.test(type)){const sw=g.userData.sweep;if(sw){const X=new THREE.BoxGeometry(1,1,1),iron=pm(0x314f4c,gh,{metalness:.48,roughness:.43}),brass=mr,dummy=new THREE.Object3D(),basis=new THREE.Matrix4(),mats=[iron,brass],items=[[],[]];const put=(j,f,x,y,z,a,b,c,rx=0)=>{dummy.position.copy(f.p).addScaledVector(f.t,x).addScaledVector(f.n,y).addScaledVector(f.z,z);dummy.quaternion.setFromRotationMatrix(basis.makeBasis(f.t,f.n,f.z));dummy.rotateX(rx);dummy.scale.set(a,b,c);dummy.updateMatrix();items[j].push(dummy.matrix.clone())};const n=Math.max(3,Math.ceil(sw.length/.92));for(let i=0;i<n;i++){const f=sw.allFrames[Math.round(sw.N*(.08+.84*(i+.5)/n))],w=f.w||W1;put(0,f,0,-.14,0,.14,.12,w+.13);for(const k of [-1,1]){put(0,f,0,-.19,k*(w*.5-.09),.24,.12,.11);put(1,f,0,-.11,k*(w*.5+.025),.19,.065,.065);put(0,f,0,-.28,k*w*.22,.09,.28,.065,k*.65);put(1,f,0,-.075,k*(w*.5+.018),.16,.055,.085);put(1,f,.042,-.043,k*(w*.5+.034),.025,.024,.026)}}for(let j=0;j<2;j++){const m=new THREE.InstancedMesh(X,mats[j],items[j].length);items[j].forEach((q,i)=>m.setMatrixAt(i,q));m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;g.add(m)}}}
  if(def.rail){makeRailHardware(type,g,def,gh,mr);if(!D.themedRail){hollyRailScenery(type,g,def,gh,P0);holidayRailScenery(type,g,def,gh,P0);}}
 themedRailMiniature(type,g,def,gh);
-  def.boxes.forEach((b,bi)=>{if(b.catObstacle||b.iceChunk)return;if(def.cman)return;if(type==='parcelHoist'||type==='hearthWhirl')return;if(type==='basket'&&b.t==='r')return;if(legacy){if(type==='hand'&&bi!==3&&bi!==7)return;if(type==='conv'||type==='pegs')return;if(type==='spin'&&b.t!=='p')return;if(type==='slalom'&&!(bi>=3&&bi<7))return;if((type==='lift'||type==='drop')&&(bi<3||bi>=def.boxes.length-3))return;if(type==='lift'&&b.t==='g')return;}if(def.fan||def.radial||def.tower||def.physicalTower||def.cascade||def.halfpipe||def.jump||type==='pegs')return;if(def.runs&&(type==='bucketWheel'||b!==def.boxes.at(-1)))return;if(def.glass||def.rail||type==='rollin'||((type==='catch'||type==='flare')&&b.t==='b'))return;if(def.path){if(!b.spin&&(b.t==='g'||(b.t==='b'&&b.h[1]<.05)||b.t==='r'))return}if(type!=='basket'&&!b.belt&&!b.spin&&((b.t==='b'&&b.h[1]<.05)||(b.t==='r'&&b.h[1]<.21&&b.h[2]<.03&&b.h[0]>.05))){g.add(trackPart(b,mb,mr));return}const m=new THREE.Mesh(boxGeo(b.h),b.belt?(gh?mb:type==='toyFactory'?toyBeltMat:beltMat):b.t==='r'?mr:b.t==='p'?mp:b.t==='g'?mg:mb);m.position.set(b.c[0],b.c[1],b.c[2]);m.quaternion.copy(qOf(b.R));if(b.t==='g')m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xffe29a})));m.castShadow=m.receiveShadow=!gh&&b.t!=='g';if(b.spin){const cap=new THREE.Mesh(new THREE.CylinderGeometry(.068,.068,.035,16),mr);cap.position.y=b.h[1]+.018;m.add(cap);for(const x of [-.32,.32]){const band=new THREE.Mesh(new THREE.BoxGeometry(.13,.012,b.h[2]*2),mr);band.position.set(x,b.h[1]+.006,0);m.add(band)}spinM.push({m,w:b.spin});}g.add(m)});
+  def.boxes.forEach((b,bi)=>{if(b.catObstacle||b.iceChunk)return;if(def.cman)return;if(type==='parcelHoist'||type==='hearthWhirl')return;if(type==='basket'&&b.t==='r')return;if(legacy){if(type==='hand'&&bi!==3&&bi!==7)return;if(type==='conv'||type==='pegs')return;if(type==='spin'&&b.t!=='p')return;if(type==='slalom'&&!(bi>=3&&bi<7))return;if((type==='lift'||type==='drop')&&(bi<3||bi>=def.boxes.length-3))return;if(type==='lift'&&b.t==='g')return;}if(def.fan||def.radial||def.tower||def.physicalTower||def.cascade||def.halfpipe||def.jump||type==='pegs')return;if(def.runs&&(type==='bucketWheel'||(type==='whirl'?b.t!=='g':b!==def.boxes.at(-1))))return;if(def.glass||def.rail||type==='rollin'||((type==='catch'||type==='flare')&&b.t==='b'))return;if(def.path){if(!b.spin&&(b.t==='g'||(b.t==='b'&&b.h[1]<.05)||b.t==='r'))return}if(type!=='basket'&&!b.belt&&!b.spin&&((b.t==='b'&&b.h[1]<.05)||(b.t==='r'&&b.h[1]<.21&&b.h[2]<.03&&b.h[0]>.05))){g.add(trackPart(b,mb,mr));return}const m=new THREE.Mesh(boxGeo(b.h),b.belt?(gh?mb:type==='toyFactory'?toyBeltMat:beltMat):b.t==='r'?mr:b.t==='p'?mp:b.t==='g'?mg:mb);m.position.set(b.c[0],b.c[1],b.c[2]);m.quaternion.copy(qOf(b.R));if(b.t==='g')m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xffe29a})));m.castShadow=m.receiveShadow=!gh&&b.t!=='g';if(b.spin){const cap=new THREE.Mesh(new THREE.CylinderGeometry(.068,.068,.035,16),mr);cap.position.y=b.h[1]+.018;m.add(cap);for(const x of [-.32,.32]){const band=new THREE.Mesh(new THREE.BoxGeometry(.13,.012,b.h[2]*2),mr);band.position.set(x,b.h[1]+.006,0);m.add(band)}spinM.push({m,w:b.spin});}g.add(m)});
  if(def.radial||def.tower){const radial=!!def.radial,cx=radial?1.65:1.62,drop=radial?1.15:1.65,br=pm(0xbd995f,gh,{metalness:.65,roughness:.28}),en=pm(0x365f72,gh,{metalness:.34,roughness:.34}),clear=new THREE.MeshPhysicalMaterial({color:0xb8dce4,transparent:true,opacity:gh?.25:.19,roughness:.09,side:THREE.DoubleSide,depthWrite:false}),addM=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
  const rr=radial?.61:.46,profile=[[.22,-.36],[.27,-.31],[rr*.75,-.12],[rr,.035],[rr,.08]];if(!radial)addM(new THREE.LatheGeometry(profile.map(v=>new THREE.Vector2(...v)),64),clear,cx,0,0);for(const [r,y] of (radial?[]:[[rr,.04],[.26,-.32]])){const m=addM(new THREE.TorusGeometry(r,.027,10,48),br,cx,y,0);m.rotation.x=PI/2}
  const cylH=drop-.32;if(!radial)addM(new THREE.CylinderGeometry(.255,.255,cylH,48,1,true),clear,cx,-.32-cylH/2,0);for(const y of (radial?[]:[-.37,-drop+.10])){const m=addM(new THREE.TorusGeometry(.27,.025,10,40),br,cx,y,0);m.rotation.x=PI/2}
@@ -12968,7 +13100,55 @@ themedRailMiniature(type,g,def,gh);
  if(type==='lift'){mallElevatorModel(g,gh);atrium09(g,gh);}legacyMachineMotion(type,g,def,gh);villageHaulageDetail(type,g,def,gh);
 
 if(def.bowl){const bw=def.bowl,pr=mkProf(bw.c[1],bw.rh,bw.rt,bw.k||.5),top=pr.at(-1)[1],bth=def.hankyWhirl?.145:.065,lip=[];for(let a=1;a<7;a++){const th=Math.PI*a/7;lip.push([bw.rt+(bth/2)*Math.sin(th),top-(bth/2)+(bth/2)*Math.cos(th)]);}const shell=pr.concat(lip,pr.slice().reverse().map(q=>[q[0],q[1]-bth]));shell.push(pr[0]);const lt=new THREE.Mesh(new THREE.LatheGeometry(shell.map(p=>new THREE.Vector2(p[0],p[1])),96),def.cman?pm(0xbf263c,gh,{side:THREE.DoubleSide,roughness:.29,metalness:.30}):def.hankyWhirl?pm(0xf2f0ea,gh,{side:THREE.DoubleSide,roughness:.26,metalness:.02}):type==='whirl'?mb:pm(0x215b58,gh,{side:THREE.DoubleSide,roughness:.33,metalness:.42}));lt.position.set(bw.c[0],0,bw.c[2]);g.add(lt);
- const ring=(r,y,t,m,arc=2*PI)=>{const o=new THREE.Mesh(new THREE.TorusGeometry(r,t,12,96,arc),m);o.rotation.x=-PI/2;o.position.set(bw.c[0],y,bw.c[2]);g.add(o);return o};ring(bw.rh+.018,bw.c[1]-.045,.022,mr);if(!bw.openEntry&&!def.cman&&!def.hankyWhirl)ring(bw.rt+.012,top-.04,.028,mr);else{const pts=Array.from({length:101},(_,i)=>{const a=bw.gap+bw.gw+(2*PI-2*bw.gw)*i/100;return V(bw.c[0]+(bw.rt+.012)*Math.cos(a),top-.04,bw.c[2]+(bw.rt+.012)*Math.sin(a))});g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),100,.028,10,false),mr));}const throat=new THREE.Mesh(new THREE.LatheGeometry(Array.from({length:19},(_,i)=>{const u=i/18;return new THREE.Vector2((def.cman?bw.rh:.25)+(bw.rh-(def.cman?bw.rh:.25))*smooth01(u),bw.c[1]-.37+.37*u)}),48),def.hankyWhirl?pm(0x9ad2df,true,{opacity:gh?.18:.30,side:THREE.DoubleSide,roughness:.08,depthWrite:false}):pm(0xc3dcd6,true,{opacity:gh?.14:.24,side:THREE.DoubleSide,roughness:.18,depthWrite:false}));throat.position.set(bw.c[0],0,bw.c[2]);g.add(throat);ring(def.cman?bw.rh:.25,bw.c[1]-.37,.024,mr);const Lw=2*PI-2*bw.gw,th=PI/2-(bw.gap+2*PI-bw.gw),wl=new THREE.Mesh(new THREE.CylinderGeometry(bw.rt+.08,bw.rt+.08,bw.wh,80,1,true,th,Lw),def.hankyWhirl?pm(0xf4f1e9,gh,{side:THREE.DoubleSide,roughness:.26}):pm(0x9fc7c3,true,{opacity:gh?.20:.17,side:THREE.DoubleSide,roughness:.14,depthWrite:false}));wl.position.set(bw.c[0],top+bw.wh/2,bw.c[2]);if(!def.cman)g.add(wl);else wl.geometry.dispose();for(let i=0;i<(def.hankyWhirl||def.cman?0:12);i++){const a=th+Lw*i/11,o=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,bw.wh,8),mr);o.position.set(bw.c[0]+(bw.rt+.08)*Math.sin(a),top+bw.wh/2,bw.c[2]+(bw.rt+.08)*Math.cos(a));g.add(o)}}
+// Spun enamel edge and a continuous brass cap following the glass, including
+// precise cutouts at the entry. Polar UVs keep the decoration off the drain.
+if(type==='whirl'){
+ const {c,rh,rt,k,gap,gw,wh}=bw;
+ const uv=lt.geometry.attributes.uv,v=lt.geometry.attributes.position;
+ for(let i=0;i<v.count;i++)uv.setXY(i,.5+v.getX(i)/(2*rt),.5-v.getZ(i)/(2*rt));
+ if(!gh){
+  if(!whirlDial)whirlDial=mkT(1024,1024,(ctx,w,h)=>{
+   ctx.translate(w/2,h/2);
+   const paint=ctx.createRadialGradient(0,0,115,0,0,512);
+   paint.addColorStop(0,'#0e343b');paint.addColorStop(.58,'#206053');paint.addColorStop(1,'#113938');
+   ctx.fillStyle=paint;ctx.fillRect(-512,-512,1024,1024);
+   const arc=(r,t,color)=>{ctx.lineWidth=t;ctx.strokeStyle=color;ctx.beginPath();ctx.arc(0,0,r,0,2*PI);ctx.stroke()};
+   arc(458,48,'#752633');
+   for(const r of [130,145,171,413,427,434,482,489,506])arc(r,r===427?5:2,'#e1b366');
+   for(let i=0;i<12;i++){
+    ctx.rotate(PI/6);
+    ctx.beginPath();ctx.moveTo(0,-410);ctx.bezierCurveTo(62,-340,148,-218,126,-111);
+    ctx.bezierCurveTo(164,-235,104,-336,0,-410);
+    ctx.fillStyle='#78c4a738';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#d7b77e94';ctx.stroke();
+    ctx.fillStyle='#ffdd99';ctx.beginPath();
+    for(let j=0;j<16;j++){const a=j*PI/8,r=j%2?5:j%4?10:18;ctx.lineTo(Math.cos(a)*r,-458+Math.sin(a)*r)}
+    ctx.closePath();ctx.fill();
+    for(let j=1;j<=5;j++){ctx.rotate(PI/36);ctx.fillRect(-2,-462,4,8)}
+    ctx.rotate(-5*PI/36);
+   }
+  });
+  lt.material=pm(0xffffff,0,{map:whirlDial,side:THREE.DoubleSide,roughness:.245,metalness:.21,envMap:envT,envMapIntensity:.62});
+  lt.material.userData.noArtisanTexture=true;
+ }
+ const arcPath=(rad,y)=>new THREE.CatmullRomCurve3(Array.from({length:97},(_,i)=>{
+  const a=gap+gw+(2*PI-2*gw)*i/96;
+  return V(c[0]+rad*Math.cos(a),y,c[2]+rad*Math.sin(a));
+ }));
+ for(const [rad,y,size,mat] of [[rt+.067,top+.012,.072,mb],[rt+.08,top+.076,.018,mr],[rt+.08,top+wh,.024,mr]]){
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(arcPath(rad,y),96,size,12,false),mat));
+ }
+ const light=pm(0xffdea3,gh,{emissive:0xffb958,emissiveIntensity:1.55,metalness:.08,roughness:.31});
+ const lights=new THREE.InstancedMesh(new THREE.SphereGeometry(.035,12,8),light,12),matrix=new THREE.Matrix4();
+ for(let j=0;j<12;j++){
+  const a=gap+gw+(2*PI-2*gw)*j/11;
+  const pt=[c[0]+(rt+.08)*Math.cos(a),top+wh+.022,c[2]+(rt+.08)*Math.sin(a)];
+  lights.setMatrixAt(j,matrix.makeTranslation(...pt));
+  if(!gh&&j%2===0)(g.userData.lampPoints||(g.userData.lampPoints=[])).push(pt);
+ }
+ g.add(lights);
+}
+
+ const ring=(r,y,t,m,arc=2*PI)=>{const o=new THREE.Mesh(new THREE.TorusGeometry(r,t,12,96,arc),m);o.rotation.x=-PI/2;o.position.set(bw.c[0],y,bw.c[2]);g.add(o);return o};ring(bw.rh+.018,bw.c[1]-.045,.022,mr);if(!bw.openEntry&&!def.cman&&!def.hankyWhirl)ring(bw.rt+.012,top-.04,.028,mr);else{const pts=Array.from({length:101},(_,i)=>{const a=bw.gap+bw.gw+(2*PI-2*bw.gw)*i/100;return V(bw.c[0]+(bw.rt+.012)*Math.cos(a),top-.04,bw.c[2]+(bw.rt+.012)*Math.sin(a))});g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),100,.028,10,false),mr));}const throat=new THREE.Mesh(new THREE.LatheGeometry(Array.from({length:19},(_,i)=>{const u=i/18;return new THREE.Vector2((def.cman||type==='whirl'?bw.rh:.25)+(bw.rh-(def.cman||type==='whirl'?bw.rh:.25))*smooth01(u),bw.c[1]-.37+.37*u)}),48),def.hankyWhirl?pm(0x9ad2df,true,{opacity:gh?.18:.30,side:THREE.DoubleSide,roughness:.08,depthWrite:false}):pm(0xc3dcd6,true,{opacity:gh?.14:.24,side:THREE.DoubleSide,roughness:.18,depthWrite:false}));throat.position.set(bw.c[0],0,bw.c[2]);g.add(throat);ring(def.cman||type==='whirl'?bw.rh:.25,bw.c[1]-.37,.024,mr);const Lw=2*PI-2*bw.gw,th=PI/2-(bw.gap+2*PI-bw.gw),wl=new THREE.Mesh(new THREE.CylinderGeometry(bw.rt+.08,bw.rt+.08,bw.wh,80,1,true,th,Lw),def.hankyWhirl?pm(0xf4f1e9,gh,{side:THREE.DoubleSide,roughness:.26}):pm(0x9fc7c3,true,{opacity:gh?.20:.17,side:THREE.DoubleSide,roughness:.14,depthWrite:false}));wl.position.set(bw.c[0],top+bw.wh/2,bw.c[2]);if(!def.cman)g.add(wl);else wl.geometry.dispose();for(let i=0;i<(def.hankyWhirl||def.cman?0:12);i++){const a=th+Lw*i/11,o=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,bw.wh,8),mr);o.position.set(bw.c[0]+(bw.rt+.08)*Math.sin(a),top+bw.wh/2,bw.c[2]+(bw.rt+.08)*Math.cos(a));g.add(o)}}
 
  if(def.rogerMouth){rogerMouthModel(g,def,gh);if(!gh){batchHolidayLights(g);}return{g,mats:[mb,mr,mp],rings,spinM};}
  if(def.cman){cmanModel(g,def,gh);if(!gh){finishArtisan(g,type);finalSurfacePass(g);masterworkFinish(g);batchHolidayLights(g);}return{g,mats:[mb,mr,mp],rings,spinM};}
@@ -15413,7 +15593,7 @@ const enterWorkshop=(event)=>{const button=$('play'),start=$('start');if(button.
  if(chosen<0){const red=rackSkins.indexOf(0);if(red>0)[rackSkins[0],rackSkins[red]]=[rackSkins[red],rackSkins[0]];}
  rollBall(.5);msg('Parcel dispatched \xB7 Bound for the funnel');};
 const playButton=$('play');playButton.onclick=enterWorkshop;playButton.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.pointerType==='pen'){try{playButton.setPointerCapture(e.pointerId)}catch(_){}enterWorkshop(e);}},true);playButton.addEventListener('touchstart',enterWorkshop,{capture:true,passive:false});document.addEventListener('click',e=>{if(e.target.closest?.('#play'))enterWorkshop(e);},true);
-cv.addEventListener('click',()=>{if(playing&&!touch&&document.pointerLockElement!==cv)cv.requestPointerLock()});
+cv.addEventListener('click',()=>{if(playing&&!touch&&!focusPickArmed&&panel.hidden&&document.pointerLockElement!==cv)cv.requestPointerLock()});
 let focusPickArmed=false;
 const _focusRay=new THREE.Raycaster();
 function tapFocusAtClient(clientX,clientY){
@@ -15423,10 +15603,16 @@ function tapFocusAtClient(clientX,clientY){
  _focusRay.setFromCamera({x:nx,y:ny},cam);
  const targets=[];
  for(const p of pieces)if(p.g.visible)targets.push(p.g);
- const hits=_focusRay.intersectObjects(targets,true);
+ if(funBowl)targets.push(funBowl);
+ for(const b of balls)if(b.m?.visible)targets.push(b.m);
+ const hits=_focusRay.intersectObjects(targets,true).filter(h=>{
+  if(!h.object.isMesh||h.object.material?.opacity<.20)return false;
+  for(let o=h.object;o;o=o.parent)if(!o.visible)return false;
+  return true;
+ });
  if(hits.length){
   macroOpts.autoFocus=false;
-  macroOpts.manualFocus=clamp(hits[0].distance,0.45,14.0);
+  macroOpts.manualFocus=clamp(-hits[0].point.clone().applyMatrix4(cam.matrixWorldInverse).z,.45,30);
   focal22=macroOpts.manualFocus;
   saveMacroOpts();
   msg('Macro focus locked \xB7 '+macroOpts.manualFocus.toFixed(2)+' m');
@@ -15437,9 +15623,10 @@ function tapFocusAtClient(clientX,clientY){
 cv.addEventListener('click',e=>{
  if(e.altKey||focusPickArmed){
   focusPickArmed=false;
-  if(tapFocusAtClient(e.clientX,e.clientY)){emitWorkshopState();return;}
+  if(!tapFocusAtClient(e.clientX,e.clientY))msg('Tap a track, marble or funnel to set focus');
+  emitWorkshopState();return;
  }
- if(!touch&&document.pointerLockElement!==cv)handleSceneHotspot(e.clientX,e.clientY);
+ if(panel.hidden&&!touch&&document.pointerLockElement!==cv)handleSceneHotspot(e.clientX,e.clientY);
 });
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 let lookMode=1;try{const n=localStorage.getItem('funnel_look_sensitivity');if(n!==null&&/^[0-2]$/.test(n))lookMode=+n;}catch(e){}const lookFactors=[.60,.88,1.28],lookLabels=['Gentle','Normal','Fast'];function refreshLook(){ $('lookSensitivity').textContent='Look: '+lookLabels[lookMode]; }$('lookSensitivity').onclick=()=>{lookMode=(lookMode+1)%3;try{localStorage.setItem('funnel_look_sensitivity',String(lookMode))}catch(e){}refreshLook()};refreshLook();
@@ -15451,20 +15638,20 @@ addEventListener('wheel',e=>{if(!playing||cat>=CATS.length||document.body.classL
 let lid=null,lx=0,ly=0;
 cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;if(lid!==null){if(cv.hasPointerCapture(lid))return;lid=null;tapCandidate=null;}lid=e.pointerId;lx=e.clientX;ly=e.clientY;tapCandidate={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};try{cv.setPointerCapture(lid)}catch(_){lid=null;tapCandidate=null;}});
 cv.addEventListener('pointermove',e=>{if(e.pointerId!==lid)return;const sensitivity=P.fly?.0028:.0036;look((e.clientX-lx)*sensitivity,(e.clientY-ly)*sensitivity);lx=e.clientX;ly=e.clientY});
-const lend=e=>{if(e.pointerId===lid){const tap=tapCandidate;lid=null;tapCandidate=null;if(e.type==='pointerup'&&tap&&tap.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10&&performance.now()-tap.t<380&&!watching&&!document.body.classList.contains("cleanView"))handleSceneHotspot(e.clientX,e.clientY);}};cv.addEventListener('pointerup',lend);cv.addEventListener('pointercancel',e=>{tapCandidate=null;lend(e)});
+const lend=e=>{if(e.pointerId===lid){const tap=tapCandidate;lid=null;tapCandidate=null;if(panel.hidden&&!focusPickArmed&&e.type==='pointerup'&&tap&&tap.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10&&performance.now()-tap.t<380&&!watching&&!document.body.classList.contains("cleanView"))handleSceneHotspot(e.clientX,e.clientY);}};cv.addEventListener('pointerup',lend);cv.addEventListener('pointercancel',e=>{tapCandidate=null;lend(e)});
 const stickEl=$('stick'),kn=$('knob'),mv={x:0,y:0};let sid=null,sc;
 function jm(e){let dx=e.clientX-sc.x,dy=e.clientY-sc.y;const l=Math.hypot(dx,dy),m=Math.max(20,(stickEl.clientWidth-kn.clientWidth)/2);if(l>m){dx*=m/l;dy*=m/l}const a=Math.hypot(dx,dy)/m,k=a<.12?0:Math.pow(clamp((a-.12)/.88,0,1),1.35)/(a||1);mv.x=dx/m*k;mv.y=-dy/m*k;kn.style.transform=\`translate(\${dx}px,\${dy}px)\`}
 stickEl.addEventListener('pointerdown',e=>{if(sid!==null&&stickEl.hasPointerCapture(sid))return;sid=e.pointerId;try{stickEl.setPointerCapture(sid)}catch(_){sid=null;return;}const r=stickEl.getBoundingClientRect();sc={x:r.left+r.width/2,y:r.top+r.height/2};jm(e)});
 stickEl.addEventListener('pointermove',e=>{if(e.pointerId===sid)jm(e)});
 const send=e=>{if(e.pointerId===sid){sid=null;mv.x=mv.y=0;kn.style.transform=''}};stickEl.addEventListener('pointerup',send);stickEl.addEventListener('pointercancel',send);stickEl.addEventListener('lostpointercapture',send);cv.addEventListener('lostpointercapture',e=>{if(e.pointerId===lid){lid=null;tapCandidate=null;}});
 function releaseFlightInput(){lid=null;sid=null;tapCandidate=null;P.vertical=0;mv.x=mv.y=0;kn.style.transform='';for(const k in K)K[k]=0;}addEventListener('blur',releaseFlightInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseFlightInput()});
-addEventListener('keydown',e=>{if(!$('layouts').hidden){if(e.code==='Escape')$('layouts').hidden=true;return}if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();historyMove(!e.shiftKey);return}if(!$('pieceFinder').hidden){if(e.code==='Escape')closeFinder();return}if(!$('collection').hidden){if(e.code==='Escape')$('collection').hidden=true;return}K[e.code]=1;if(!playing)return;const c=e.code;if(document.body.classList.contains('cleanView')){if(c==='KeyV')act.tp();return;}
+addEventListener('keydown',e=>{if(!$('layouts').hidden){if(e.code==='Escape')$('layouts').hidden=true;return}if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();historyMove(!e.shiftKey);return}if(!$('pieceFinder').hidden){if(e.code==='Escape')closeFinder();return}if(!$('collection').hidden){if(e.code==='Escape')$('collection').hidden=true;return}K[e.code]=1;if(!playing)return;const c=e.code;if(!panel.hidden&&c==='Escape'){studio(false);return}if(document.body.classList.contains('cleanView')){if(c==='KeyV')act.tp();return;}
  if(c==='Space'){e.preventDefault();if(!e.repeat)startChg();return}
  if(c==='KeyL'){cycleLens22();return;}
  if(c==='KeyO'){window.dispatchEvent(new CustomEvent('marblewick-toggle-optics'));return;}
  if(c==='BracketLeft'||c==='BracketRight'){
   macroOpts.autoFocus=false;
-  macroOpts.manualFocus=clamp(macroOpts.manualFocus+(c==='BracketRight'?0.35:-0.35),0.45,14.0);
+  macroOpts.manualFocus=clamp(macroOpts.manualFocus+(c==='BracketRight'?0.35:-0.35),0.45,30);
   saveMacroOpts();msg('Manual focus \xB7 '+macroOpts.manualFocus.toFixed(2)+' m');return;
  }
  if(c==='KeyV')act.tp();if(c==='KeyR')act.rot();if(c==='KeyQ')act.ld();if(c==='KeyE')act.lu();if(c==='KeyT')act.tu();if(c==='KeyG')act.td();
@@ -15613,36 +15800,8 @@ function getWorkshopState(){
   diag:window.funnelRenderDiagnostics||{fps:60,renderWorkMs:0,drawCalls:0,triangles:0,renderScale}
  };
 }
-;(()=>{const done=new WeakSet,lib=\`varying vec3 vMwP;
-float mwH(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.55);}
-float mwN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(1.,0.);
-return mix(mix(mix(mwH(i),mwH(i+e.xyy),f.x),mix(mwH(i+e.yxy),mwH(i+e.xxy),f.x),f.y),mix(mix(mwH(i+e.yyx),mwH(i+e.xyx),f.x),mix(mwH(i+e.yxx),mwH(i+e.xxx),f.x),f.y),f.z);}
-\`,surf=\`#include <roughnessmap_fragment>
-{vec3 p=vMwP,c=diffuseColor.rgb;float near=1.-smoothstep(.15,.7,length(fwidth(p))*14.);
-#ifdef MW_METAL
-roughnessFactor*=mix(1.,.55+.9*mwN(p*vec3(5.,70.,70.)),near);
-#else
-if(c.r>c.g*1.25&&c.g>c.b*1.1&&c.r<.45){
-float ring=smoothstep(.15,.85,abs(fract((p.y+p.z+p.x*.12)*11.+mwN(p*vec3(2.,7.,7.))*2.4)-.5)*2.);
-float pore=mwN(p*vec3(14.,110.,110.));
-diffuseColor.rgb*=mix(1.,.62+.62*ring+.3*(pore-.5),near);
-roughnessFactor=mix(roughnessFactor,.24+.3*ring,.8);
-}else{float n=mwN(p*38.),f2=mwN(p*145.);diffuseColor.rgb*=mix(1.,(.9+.2*n)*(.965+.07*f2),near);roughnessFactor*=.72+.35*mwN(p*9.);}
-#endif
-}\`;
-function patch(m){if(!m||done.has(m)||!m.isMeshStandardMaterial)return;done.add(m);
- if(m.transparent||m.isMeshPhysicalMaterial){m.envMapIntensity=Math.max(m.envMapIntensity,1.8);return}
- const metal=m.metalness>.3;m.envMapIntensity=Math.max(m.envMapIntensity,metal?1.9:1.2);if(metal)m.roughness*=.7;
- const old=m.onBeforeCompile,key=m.customProgramCacheKey();
- m.onBeforeCompile=function(s,r){old.call(this,s,r);
-  s.vertexShader='varying vec3 vMwP;\\n'+s.vertexShader.replace('#include <begin_vertex>',\`#include <begin_vertex>
-vMwP=transformed*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));
-#ifdef USE_INSTANCING
-vMwP*=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-#endif\`);
-  s.fragmentShader=(metal?'#define MW_METAL\\n':'')+lib+s.fragmentShader.replace('#include <roughnessmap_fragment>',surf)};
- m.customProgramCacheKey=()=>key+'mw'+metal;m.needsUpdate=true}
-const sweep=()=>scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(patch)});sweep();setInterval(sweep,800)})();
+// Preserve authored material maps and roughness. A colour-based overlay also
+// textured painted surfaces and masonry, and caused stripes on the floor.
 window.__marblewickAPI={
  getState:getWorkshopState,
  setLens:(m)=>setLens22(m),
@@ -15658,8 +15817,96 @@ window.__marblewickAPI={
  stopBalls:()=>{act.clr();emitWorkshopState();},
  takePhoto:()=>takePhoto()
 };
+// One live inspector in both the editor and the ride camera.
+const panel=document.createElement('section');
+panel.id='opticsPanel';panel.hidden=true;panel.setAttribute('aria-label','Lens settings');
+document.body.appendChild(panel);
+const controls={
+ aperture:['Aperture',0,2.3,.05],manualFocus:['Distance',.45,30,.05],tiltShift:['Tilt blur',0,1.6,.05],band:['Focus line',.12,.88,.01],
+ bokehGlow:['Bokeh',0,3,.05],bloom:['Lamp glow',0,1.9,.05],vignette:['Vignette',0,1.7,.05],fringe:['Fringing',0,1,.05],
+ occlusion:['Occlusion',0,1.6,.05],warmth:['Warmth',-1,1,.05],exposure:['Exposure',-.6,.6,.05]
+};
+const tabs=['Focus','Lens','Light','Motion'];
+const row=k=>{const [name,min,max,step]=controls[k];return '<label>'+name+'<input aria-label="'+name+'" type="range" data-dial="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'"><output></output></label>'};
+const buttons=(key,list)=>'<div class="opts">'+list.map((v,i)=>'<button data-'+key+'="'+i+'">'+v+'</button>').join('')+'</div>';
+panel.innerHTML='<header><strong>Lens studio</strong><button id="lensReset">Reset</button><button id="lensDone">Done</button></header>'+
+ '<button id="resumeFx" hidden>Battery mode · Enable adaptive graphics</button>'+
+ buttons('lens',['Clear','Mini','Macro'])+
+ '<nav>'+tabs.map((v,i)=>'<button data-view="'+i+'">'+v+'</button>').join('')+'</nav>'+
+ '<div data-page="0">'+buttons('focus',['Auto','Lock','Tap scene'])+row('manualFocus')+row('aperture')+row('tiltShift')+row('band')+'<small>Drag distance to lock focus. The focus line sets the height of the sharp band.</small></div>'+
+ '<div data-page="1">'+buttons('preset',['Natural','Miniature','Cinema'])+row('bokehGlow')+row('bloom')+row('vignette')+row('fringe')+'</div>'+
+ '<div data-page="2">'+buttons('light',skies.map(s=>s[0]))+row('warmth')+row('exposure')+row('occlusion')+'<small>Adjust the room lighting while you frame the shot.</small></div>'+
+ '<div data-page="3">'+buttons('camera',['Free','Follow','Onboard','Dolly'])+'<div class="opts"><button data-switch="telephoto">Telephoto</button><button data-switch="dynamicFov">Speed zoom</button><button data-switch="trail">Marble trail</button></div><small>Telephoto tightens the Macro frame. Speed zoom widens the view as the marble accelerates.</small>'+buttons('speed',['1×','½×','⅛×'])+'</div>';
+let studioTab=0;
+function syncStudio(){
+ if(panel.hidden)return;
+ $('resumeFx').hidden=qualityMode!==0;
+ for(const el of panel.querySelectorAll('[data-page]'))el.hidden=Number(el.dataset.page)!==studioTab;
+ for(const el of panel.querySelectorAll('[data-dial]')){
+  const k=el.dataset.dial,auto=k==='manualFocus'&&macroOpts.autoFocus;
+  const v=auto?focal22:macroOpts[k];
+  if(+el.value!==v)el.value=String(v);
+  el.nextElementSibling.textContent=k==='manualFocus'?v.toFixed(2)+' m':k==='band'?Math.round(v*100)+'%':v.toFixed(2);
+ }
+ for(const el of panel.querySelectorAll('button')){
+  const a=el.dataset;
+  for(const [k,v] of Object.entries({view:studioTab,lens:lens22,light:skyIndex,camera:rideMode,speed:rideSlow,focus:macroOpts.autoFocus?0:1}))
+   if(k in a)el.setAttribute('aria-pressed',String(+a[k]===v));
+  if(a.switch)el.setAttribute('aria-pressed',String(macroOpts[a.switch]));
+ }
+}
+function studio(open){
+ panel.hidden=!open;document.body.classList.toggle('tuning',open);
+ if(open){
+  releaseFlightInput();$('menu').style.display='none';
+  if(document.pointerLockElement)document.exitPointerLock();
+  syncStudio();panel.scrollTop=0;
+ }
+}
+panel.addEventListener('input',e=>{
+ const k=e.target.dataset.dial;if(!k)return;
+ if(k==='manualFocus')macroOpts.autoFocus=false;
+ if(lens22===0&&['aperture','tiltShift','manualFocus','bokehGlow','fringe','band'].includes(k))setLens22(2);
+ macroOpts[k]=+e.target.value;syncStudio();
+});
+panel.addEventListener('change',saveMacroOpts);
+panel.onclick=e=>{
+ const el=e.target.closest('button');if(!el)return;
+ const a=el.dataset;
+ if(el.id==='lensDone'){studio(false);return}
+ if(el.id==='resumeFx')window.__marblewickAPI.setQuality(3);
+ if(el.id==='lensReset'){Object.assign(macroOpts,defaultOptics);setLens22(2)}
+ if('lens' in a)setLens22(+a.lens);
+ if('view' in a)studioTab=+a.view;
+ if('focus' in a){
+  if(!lens22)setLens22(2);
+  if(a.focus==='2'){studio(false);window.__marblewickAPI.armFocusPick();return}
+  if(a.focus==='1'&&macroOpts.autoFocus)macroOpts.manualFocus=clamp(focal22,.45,30);
+  macroOpts.autoFocus=a.focus==='0';
+ }
+ if('preset' in a){
+  const [aperture,tiltShift,bokehGlow,bloom,vignette,fringe]=[[.55,.12,.65,.78,.48,0],[1.5,1.18,1.55,1,.9,.12],[1.24,.38,1.9,1.13,1.26,.24]][+a.preset];
+  Object.assign(macroOpts,{aperture,tiltShift,bokehGlow,bloom,vignette,fringe,band:.50});setLens22(2);
+ }
+ if('light' in a)chooseSky(+a.light);
+ if('camera' in a)window.__marblewickAPI.setRideMode(+a.camera);
+ if('speed' in a)window.__marblewickAPI.setSlow(+a.speed);
+ if(a.switch)macroOpts[a.switch]=!macroOpts[a.switch];
+ saveMacroOpts();syncStudio();
+};
+window.addEventListener('marblewick-state',syncStudio);
+window.addEventListener('marblewick-toggle-optics',()=>studio(panel.hidden));
+panel.addEventListener('keydown',e=>{if(e.key==='Escape')studio(false);e.stopPropagation()});
+panel.addEventListener('wheel',e=>e.stopPropagation(),{passive:true});
+$('glassMode22').onclick=$('lensDial22').onclick=()=>studio(true);
+
 loading=false;recompute();historyNow=JSON.stringify(layoutRows());updateHistoryButtons();bar();hud();$('quality').textContent='Graphics: '+['Battery','Sharp','Ultra','Adaptive'][qualityMode];
-function funAnim(now,dt){const t=now/1000;halos.forEach((h,i)=>{h.rotation.x=PI/2+.25*Math.sin(t*.9+i*2);h.rotation.y=.25*Math.cos(t*.7+i)});if(funSpiral)funSpiral.rotation.y-=dt*.3;if(funVortex)funVortex.rotation.z+=dt*1.8;
+function funAnim(now,dt){
+ for(const door of swingDoors)if(door.pivot){
+  const age=SPINT-door.openedAt;
+  door.pivot.rotation.x=1.42*(1-smooth01((age-.13)/.19));
+ }
+ const t=now/1000;halos.forEach((h,i)=>{h.rotation.x=PI/2+.25*Math.sin(t*.9+i*2);h.rotation.y=.25*Math.cos(t*.7+i)});if(funSpiral)funSpiral.rotation.y-=dt*.3;if(funVortex)funVortex.rotation.z+=dt*1.8;
  pl1.intensity=1.65;
  if(!funSpark.visible||mobileGPU&&now-(funAnim.lastSpark||0)<50)return;funAnim.lastSpark=now;const a=funSpark.geometry.attributes.position;for(let i=0;i<a.count;i++){const k=funSD[i],r=FUN.rh+.5+((k.r+t*k.v)%1)*(FUN.rt-FUN.rh-.8),an=k.a+t*(.5+1.2/(r+.4));a.setXYZ(i,Math.cos(an)*r,bowlY(r)+.14+.07*Math.sin(t*3+i),Math.sin(an)*r)}a.needsUpdate=true}
 
@@ -15695,7 +15942,7 @@ const stoneM=std({color:0x6b5a50,roughness:.95}),woodM=std({color:0x5a3520,rough
  [-.5,.5].forEach(x=>{const l=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,1.3,8),woodM);l.rotation.z=PI/2;l.position.set(x*.4,.22,z+.55);scene.add(l)});
  [-2.2,-1.1,1.1,2.2].forEach((x,i)=>{const sh=new THREE.Shape();sh.moveTo(-.19,.31);sh.lineTo(.19,.31);sh.lineTo(.19,-.12);sh.quadraticCurveTo(.47,-.08,.43,-.38);sh.quadraticCurveTo(.12,-.53,-.20,-.31);sh.closePath();mesh(new THREE.ExtrudeGeometry(sh,{depth:.12,bevelEnabled:true,bevelThickness:.035,bevelSize:.035,bevelSegments:2}),std({color:i%2?0x275c41:0xa32a3c,roughness:.9}),x,3.21,z+.87);mesh(new THREE.BoxGeometry(.45,.15,.22),std({color:0xf4ead7,roughness:.94}),x,3.57,z+.91)});
  mesh(new THREE.TorusGeometry(.7,.17,8,24),xG,0,5.6,z+.7).scale.z=.6;
- fireL=new THREE.PointLight(0xff8a3c,2.1,4.8,2);fireL.position.set(0,1.4,z+2);scene.add(fireL)}
+ fireL=new THREE.PointLight(0xff8a3c,2.1,4.8,2);fireL.position.set(0,1.4,z+2);fireL.userData.cozyEmitter={color:0xff9b4d,power:2.45,range:4.35,kind:"hearth"};scene.add(fireL)}
 function cane(x,z){peppermintCane(scene,x,.10,z,2.1,.35,.10,x>0?-1:1);}
 // Freestanding floor candy canes removed; candy canes remain on appropriate track models.
 function nut(x,z,ry){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);const A=(geo,c,y,o={})=>{const m=new THREE.Mesh(geo,std(Object.assign({color:c,roughness:.5},o)));m.position.y=y;m.castShadow=true;g.add(m);return m};
@@ -16108,11 +16355,11 @@ function candleVeil(sources){
  starVeil.frustumCulled=false;starVeil.renderOrder=11;starVeil.name='Candle haloes';scene.add(starVeil);
 }
 
-function* updateLanterns(){pl1.intensity=0;pl2.intensity=0;const seenMaterials=new Set(),stack=[scene];let visited=0;while(stack.length){const o=stack.pop();if((visited++&255)===0)yield;if(o.isMesh){for(const m of Array.isArray(o.material)?o.material:[o.material])if(m&&!seenMaterials.has(m)){seenMaterials.add(m);cozyMaterial(m);}}for(const c of o.children)stack.push(c);}for(const m of mmat)cozyMaterial(m);for(const m of [...presentMats,...giftRibbonMats,...giftAccentMats,...giftBowMats,giftTagMat])cozyMaterial(m);const sources=yield* collectLanterns();yield* bakeCozyFixtures(sources);lightPieces=sources;candleVeil(sources);}
+function* updateLanterns(){pl1.intensity=0;pl2.intensity=0;const seenMaterials=new Set(),stack=[scene];let visited=0;while(stack.length){const o=stack.pop();if((visited++&255)===0)yield;if(o.isMesh){for(const m of Array.isArray(o.material)?o.material:[o.material])if(m&&!seenMaterials.has(m)){seenMaterials.add(m);cozyMaterial(m);}}for(const c of o.children)stack.push(c);}for(const m of mmat)cozyMaterial(m);for(const m of [...presentMats,...giftRibbonMats,...giftAccentMats,...giftBowMats,giftTagMat])cozyMaterial(m);const sources=yield* collectLanterns();yield* bakeCozyFixtures(sources);yield* bakeFloorShadows();lightPieces=sources;candleVeil(sources);}
 let lightingJob=null,lightingRevision=-1,lightingFailures=0;
 function stepWorkshopLighting(active){if(supportRebuildQueued){if(lightingJob){lightingJob.return();lightingJob=null;sceneryLightDirty=true;}return;}if(sceneryLightDirty||lightingRevision!==rev){if(lightingJob)lightingJob.return();sceneryLightDirty=false;lightingRevision=rev;lightingJob=updateLanterns();}if(!lightingJob)return;const start=performance.now(),budget=mobileGPU?(active?.75:pieces.length>=32?2.5:4.0):(active?4.0:8.0);try{do{if(lightingJob.next().done){lightingJob=null;lightingFailures=0;window.funnelBuildDiagnostics={...(window.funnelBuildDiagnostics||{}),lightingRevision,lightSources:lightPieces.length};break;}}while(performance.now()-start<budget);}catch(e){console.warn('Lighting fit',e);lightingJob=null;lightingFailures++;if(lightingFailures<2)sceneryLightDirty=true;}}
 
-function setCleanView(on){document.body.classList.toggle('cleanView',on);const b=$('viewOnly');b.textContent=on?'Show UI':'Hide UI';b.setAttribute('aria-pressed',String(on));if(on){$('menu').style.display='none';$('adjustPanel').hidden=true;$('batchPanel').hidden=true;releaseFlightInput();}updateGhost(true);} $('viewOnly').onclick=()=>setCleanView(!document.body.classList.contains('cleanView'));window.addEventListener('keydown',e=>{if(!playing||e.repeat||/INPUT|TEXTAREA/.test(e.target?.tagName||''))return;if(e.code==='KeyH'||(e.code==='Escape'&&document.body.classList.contains('cleanView')))setCleanView(!document.body.classList.contains('cleanView'));});
+function setCleanView(on){document.body.classList.toggle('cleanView',on);const b=$('viewOnly');b.textContent=on?'Show UI':'Hide UI';b.setAttribute('aria-pressed',String(on));if(on){studio(false);$('menu').style.display='none';$('adjustPanel').hidden=true;$('batchPanel').hidden=true;releaseFlightInput();}updateGhost(true);} $('viewOnly').onclick=()=>setCleanView(!document.body.classList.contains('cleanView'));window.addEventListener('keydown',e=>{if(!playing||e.repeat||/INPUT|TEXTAREA/.test(e.target?.tagName||''))return;if(e.code==='KeyH'||(e.code==='Escape'&&document.body.classList.contains('cleanView')))setCleanView(!document.body.classList.contains('cleanView'));});
 let lastInteraction=performance.now();for(const name of ['pointerdown','pointermove','touchstart','keydown'])window.addEventListener(name,()=>{lastInteraction=performance.now()},{passive:true,capture:true});
 let graphicsLost=false;cv.addEventListener("webglcontextlost",e=>{e.preventDefault();graphicsLost=true;acc=0;msg("Graphics paused \xB7 recovering the workshop");});cv.addEventListener("webglcontextrestored",()=>{optics.reset();graphicsLost=false;last=performance.now();acc=0;nextFrame=0;qualityMode=3;adaptiveQuality=true;renderScale=Math.max(.85,Math.min(renderScale,1.12));renderer.setPixelRatio(Math.min(devicePixelRatio,renderScale));msg("Workshop graphics restored");});
 // Screen-space detail selection. Only GPU submission uses these proxies.
@@ -16203,13 +16450,13 @@ const optics=(()=>{
   aperture:{value:1},source:{value:null},depthMap:{value:null},blurTex:{value:null},dofTex:{value:null},
   invSize:{value:new THREE.Vector2()},dofInvSize:{value:new THREE.Vector2()},direction:{value:new THREE.Vector2()},
   lens:{value:new THREE.Vector4()},crop:{value:new THREE.Vector4(0,0,1,1)},style:{value:new THREE.Vector4()},
-  macroParams:{value:new THREE.Vector4(0.56,1.25,2,0)}
+  occlusion:{value:1},finishParams:{value:new THREE.Vector4()},macroParams:{value:new THREE.Vector4(0.56,1.25,2,0)}
  };
  const commonHeader=[
   "varying vec2 st;",
   "uniform sampler2D source,depthMap,blurTex,dofTex;",
   "uniform vec2 invSize,dofInvSize,direction;",
-  "uniform vec4 lens,crop,style,macroParams;uniform float aperture;",
+  "uniform vec4 lens,crop,style,macroParams,finishParams;uniform float aperture,occlusion;",
   "float luma(vec3 a){return dot(a,vec3(.27,.62,.11));}",
   "float zAt(vec2 p){return lens.x*lens.y/(lens.y-(lens.y-lens.x)*texture2D(depthMap,p).x);}",
   "float computeCoc(float z,vec2 uv,bool macroLens){",
@@ -16217,8 +16464,8 @@ const optics=(()=>{
   " float front=1.-smoothstep(.36,macroLens?.76:.83,rel);",
   " float back=macroLens?smoothstep(.06,.84,1.-1.18/max(.001,rel)):smoothstep(1.28,4.6,rel);",
   " float depthCoc=max(.74*front,back);",
-  " float aspect=invSize.y/invSize.x;",
-  " float tiltBand=length(vec2((uv.x-0.5)*aspect,uv.y-0.5));",
+  " ",
+  " float tiltBand=abs(uv.y-(1.-finishParams.x));",
   " float tiltCoc=smoothstep(macroLens?0.13:0.18,macroLens?0.44:0.52,tiltBand)*macroParams.x;",
   " float rawCoc=max(depthCoc,tiltCoc*(0.35+0.65*smoothstep(0.45,1.25,rel)));",
   " return clamp(rawCoc*aperture,0.0,1.45);",
@@ -16258,12 +16505,17 @@ const optics=(()=>{
   "void main(){",
   " vec2 uv=crop.xy+st*crop.zw;",
   " float z=zAt(st);",
-  " float span=clamp(.068*lens.z/max(z,.1),1.65,15.*style.w);",
-  " vec2 dx=vec2(span*invSize.x,0.),dy=vec2(0.,span*invSize.y);",
-  " float r=z*span/lens.z;",
-  " float t=valley(dx,z,r)+valley(dy,z,r)+valley(.72*(dx+dy),z,r)+valley(.72*(dx-dy),z,r);",
-  " float fine=z<6.0?(valley(.35*dx+.16*dy,z,r*.38)+valley(.35*dy-.16*dx,z,r*.38)):0.0;",
-  " float ao=1.-min(.43,.082*t+.092*fine)*(1.-smoothstep(9.,28.,z));",
+  " float ao=1.;",
+  " if(occlusion>0.001 && z<28.){",
+  "  float span=clamp(.088*lens.z/max(z,.1),2.1,18.*style.w);",
+  "  vec2 dx=vec2(span*invSize.x,0.),dy=vec2(0.,span*invSize.y);",
+  "  float r=z*span/lens.z;",
+  "  float c0=valley(dx,z,r)+valley(dy,z,r)+valley(.707*(dx+dy),z,r)+valley(.707*(dx-dy),z,r);",
+  "  float c1=valley(.32*dx+.13*dy,z,r*.345)+valley(.32*dy-.13*dx,z,r*.345);",
+  "  float c2=valley(1.91*dx-.79*dy,z,r*2.07)+valley(1.91*dy+.79*dx,z,r*2.07);",
+  "  if(style.z<.5)c1=.5*c1+.5*(valley(.32*dx-.13*dy,z,r*.345)+valley(.32*dy+.13*dx,z,r*.345));",
+  "  ao-=min(.52,occlusion*(.076*c0+.112*c1+.072*c2))*(1.-smoothstep(11.,28.,z));",
+  " }",
   " vec3 c=texture2D(source,st).rgb;",
   " if(aperture<0.04){gl_FragColor=vec4(c,ao);return;}",
   " bool macroLens=macroParams.z>1.5;",
@@ -16307,7 +16559,7 @@ const optics=(()=>{
   " float coc=aperture>0.04?computeCoc(z,uv,macroLens):0.0;",
   " vec3 c=texture2D(source,st).rgb;",
   " vec4 dof=texture2D(dofTex,st);",
-  " float ao=dof.a;",
+  " float ao=mix(dof.a,1.,smoothstep(.52,1.,luma(c))*.86);",
   " if(coc<0.32){",
   "  vec2 a=vec2(invSize.x,0.),b=vec2(0.,invSize.y);",
   "  vec3 n=texture2D(source,st+b).rgb,s=texture2D(source,st-b).rgb,w=texture2D(source,st-a).rgb,e=texture2D(source,st+a).rgb;",
@@ -16319,7 +16571,7 @@ const optics=(()=>{
   " if(coc>0.04){",
   "  vec3 bokeh=dof.rgb;",
   "  if(macroLens&&coc>0.22){",
-  "   vec2 radial=(uv-0.5)*invSize*style.w*7.5*min(1.0,coc);",
+  "   vec2 radial=(uv-0.5)*invSize*style.w*4.*finishParams.y*min(1.0,coc);",
   "   bokeh.r=texture2D(dofTex,st+radial).r;",
   "   bokeh.b=texture2D(dofTex,st-radial).b;",
   "  }",
@@ -16331,12 +16583,12 @@ const optics=(()=>{
   "  vec3 fringe=(texture2D(blurTex,st+off).rgb+texture2D(blurTex,st-off).rgb)*.5;",
   "  bloom+=fringe*vec3(.38,.25,.15);",
   "  float y=luma(c);",
-  "  c*=mix(vec3(.948,.982,1.052),vec3(1.044,1.004,.948),smoothstep(.12,.82,y));",
+  "  c*=mix(vec3(.979,.985,1.012),vec3(1.044,1.004,.948),smoothstep(.12,.82,y));",
   " }",
-  " c*=mix(vec3(.09,.12,.19),vec3(1.),ao);",
+  " c*=mix(vec3(.09,.12,.19),vec3(1.),ao);c*=exp2(finishParams.w)*vec3(1.+.16*finishParams.z,1.+.018*finishParams.z,1.-.18*finishParams.z);",
   " c=max(vec3(0.),(c-.32)*1.07+.32);",
   " c=mix(vec3(luma(c)),c,macroLens?1.10:1.06);",
-  " c+=vec3(.009,.015,.033)*(1.-smoothstep(.025,.37,luma(c)));",
+  " c+=vec3(.014,.012,.022)*(1.-smoothstep(.025,.37,luma(c)));",
   " c+=bloom*style.x*vec3(1.,.862,.69)*max(vec3(0.),1.-.80*c);",
   " vec3 roll=max(vec3(0.),c-.83);c=min(c,vec3(.83))+roll/(1.+2.98*roll);",
   " c*=1.-style.y*smoothstep(.14,.76,length(uv-.5));",
@@ -16374,7 +16626,7 @@ const optics=(()=>{
    const live=watching&&followLast&&balls.includes(followLast);
    let focus=4.1;
    if(!macroOpts.autoFocus){
-    focus=clamp(macroOpts.manualFocus,0.4,14.5);
+    focus=clamp(macroOpts.manualFocus,.45,30);
    }else{
     if(live&&rideMode!==2){
      const subj=followLast.m.position,m=cam.matrixWorld.elements;
@@ -16394,13 +16646,14 @@ const optics=(()=>{
     lastFocus24=now;shot24=shot;
    }
    unis.lens.value.set(cam.near,cam.far,.5*h*cam.projectionMatrix.elements[5],Math.max(.38,focal22)*(lens22===1?(live?1.84:1.23):1.0));
-   const rideMacro=rideMode===1||rideMode===3;
-   unis.aperture.value=[.34,.72,1.24][lens22]*macroOpts.aperture*(rideMacro?1.16:1);
+   const rideMacro=live&&(rideMode===1||rideMode===3);
+   unis.occlusion.value=macroOpts.occlusion;unis.finishParams.value.set(macroOpts.band,macroOpts.fringe,macroOpts.warmth,macroOpts.exposure);
+   unis.aperture.value=[0,.72,1.24][lens22]*macroOpts.aperture*(rideMacro?1.16:1);
    if(!dest&&adaptiveQuality){
     if(activeFrameAverage>.034||renderWorkAverage>24)quick24=true;
     else if(activeFrameAverage<.022&&renderWorkAverage<15)quick24=false;
    }
-   unis.style.value.set([.50,.70,.48,.40][skyIndex],(lens22===2?.25:.14)*(rideMacro?1.45:1),!dest&&adaptiveQuality&&quick24?1:0,scale);
+   unis.style.value.set([.50,.70,.48,.40][skyIndex]*macroOpts.bloom,macroOpts.vignette*(lens22===2?.25:.14)*(rideMacro?1.45:1),!dest&&adaptiveQuality&&quick24?1:0,scale);
    unis.macroParams.value.set(macroOpts.tiltShift*[.5,.72,1][lens22]*(rideMacro?1.35:1),macroOpts.bokehGlow,lens22,performance.now()*0.001);
    unis.dofTex.value=null;unis.blurTex.value=null;drawPass(dofGather,dofA);
    unis.dofTex.value=dofA.texture;drawPass(dofSmooth,dofB);
@@ -16414,6 +16667,7 @@ const optics=(()=>{
  return {draw,reset(){source?.dispose();dofA?.dispose();dofB?.dispose();small?.dispose();mid?.dispose();source=dofA=dofB=small=mid=null;broken=false}};
 })();
 function drawVillage(){
+ floorShade.material.opacity=.62*macroOpts.occlusion;
  if(starVeil)starVeil.visible=!supportRebuildQueued&&!sceneryLightDirty&&!lightingJob;
  optics.draw();
 }
@@ -16572,17 +16826,6 @@ let lastFrameError=0,frameFailures=0;(function loop(now){requestAnimationFrame(l
  for(const p of pieces){const off=cullRoot(p.g,p.g.userData.camSphere);p.g.userData.lastRenderVisible=!off&&p.g.visible;if(off)culledPieces++;}
  if(mobileGPU&&supportBatch)for(const o of supportBatch.children)cullRoot(o,o.userData.supportSphere);const cmanBall=watching&&rideMode===2&&followLast?followLast:null;for(const p of pieces){const shells=p.g.userData.cmanShells;if(!shells)continue;let hide=false;if(cmanBall){const q=M3.vt(p.Q,cmanBall.p.x-p.pos[0],cmanBall.p.y-p.pos[1],cmanBall.p.z-p.pos[2]);hide=q[0]>.24&&q[0]<3.05&&q[1]<1.02&&Math.abs(q[2])<1.18;}for(const m of shells)m.visible=!hide;}const leadOrb=watching&&followLast&&balls.includes(followLast)?followLast:balls[0];
  if(leadOrb&&leadOrb.m&&!(watching&&rideMode===2))mwOrb.value.copy(leadOrb.m.position);else mwOrb.value.set(0,-10,0);
- if(macroMotes){
-  macroMotes.visible=macroOpts.motes&&qualityMode!==0&&!(watching&&rideMode===2);
-  if(macroMotes.visible){
-   const u=macroMotes.material.uniforms;
-   u.uTime.value=tAnim;u.uCamPos.value.copy(cam.position);
-   u.uFocal.value=Math.max(0.5,focal22);
-   u.uAperture.value=[0.18,0.65,1.15][lens22]*macroOpts.aperture;
-   u.uPixelRatio.value=renderer.getPixelRatio();
-   u.uTintA.value.setHex(skyIndex===2?0x9ec6ff:skyIndex===3?0xffffff:0xffdf9e);
-  }
- }
  if(marbleTrail){
   const ordered=leadOrb?[leadOrb,...balls.filter(b=>b!==leadOrb)]:balls;
   marbleTrail.update(simDt,ordered,watching&&rideMode===2);
@@ -16594,12 +16837,12 @@ let lastFrameError=0,frameFailures=0;(function loop(now){requestAnimationFrame(l
 <div id="tabs"></div><div id="quickGroups" aria-label="Piece groups"></div><div id="hb" aria-label="Pieces in selected group"></div><button id="basicQuick" title="Choose basic ramps, turns and tubes">Basics</button><div id="st"></div><div id="msg"><span id="mt"></span></div><div id="cross"></div>
 <div id="flight"><button id="viewSwitch" data-k="tp">Fly</button><div id="flyHeight" hidden><button id="flyUp" aria-label="Fly up">\u2191</button><button id="flyDown" aria-label="Fly down">\u2193</button><button id="flySpeed" data-k="flySpeed">Fine</button></div></div><div id="stick"><div id="knob"></div></div>
 <div id="side"><button id="newTrackMain" data-k="nw">\uFF0B New track</button><button id="testPieceMain" data-k="testPiece">Test aimed piece</button><button id="launchAll" data-k="launchAll">Launch all 16</button><button id="autoMain" data-k="auto" aria-label="Automatic marble launches">Auto: off</button><button id="payloadQuick" type="button" aria-pressed="false" title="Switch payload type">Marbles</button><button id="batchAim" data-k="batchAim">Batch aim \xB7 Spread</button><button data-k="nxt">Next end</button><button id="funnelConnect" data-k="manualLink" title="Connect the selected open end to the nearest available funnel entrance">Connect funnel</button><button id="funnelAutoMain" data-k="autoLink" aria-pressed="false" title="Allow automatic funnel links when placing a piece">Funnel auto: off</button><button data-k="tu">Slope +</button><button data-k="td">Slope \u2212</button><button data-k="adjust">Adjust \u25BE</button><button data-k="mirrorPiece">Mirror</button><button data-k="clr">Stop</button><button data-k="more">More</button></div>
-<div id="batchPanel" hidden><b>Batch launch pattern</b><small>Move the starting line across the lane. Gold dots show the sixteen release positions.</small><label>Line centre <b id="batchCentreRead"></b><input id="batchCentre" type="range" min="-65" max="65" value="0"></label><label>Spread <b id="batchSpreadRead"></b><input id="batchSpread" type="range" min="0" max="130" value="110"></label><label>Heading <b id="batchAngleRead"></b><input id="batchAngle" type="range" min="-12" max="12" value="0"></label><button id="batchFromView">Use my current aim</button><button id="batchDone">Done</button><button id="batchFire">Launch batch</button></div><div id="adjustPanel" hidden><div class="adjustHead"><b>Placement</b><button id="closeAdjust">Done</button></div><div class="adjustRow"><button data-k="ld">\u2212</button><span id="heightRead">Height</span><button data-k="lu">+</button></div><div class="adjustRow"><span>Slope adjustment</span><b id="gradeRead">0\xB0</b></div><div class="gradeButtons"><button data-k="tu">Slope +</button><button data-k="td">Slope \u2212</button></div><button id="gradeReset">Reset slope</button><button data-k="rot">Rotate 15\xB0</button><button id="autoBlend" title="Pieces meet directly; slope easing is built into each piece">Compact joints \u2713</button><div class="adjustRow"><button data-k="align">Align</button><button data-k="movePreview">Move freely</button></div><small id="adjustHint">Positive = steeper downhill. Preview shows the running route. Village scenery fits in small background steps after placement.</small></div><div id="menu"><div class="menuGroup">BUILD & TEST</div><button id="compactBuilderToggle" type="button">Compact controls: on</button><button id="missionPeek" type="button">Current mission</button><button data-k="launchAll">Launch all marbles</button><button data-k="batchAim">Batch launch aim</button><button data-k="testPiece">Test aimed piece</button><button data-k="nxt">Next open end</button><button id="builderSlow" aria-pressed="false">Slow motion: off</button><button id="testSpeed" data-k="testSpeed">Test speed: 4 m/s</button><button id="redoMain" data-k="redo">Redo</button><button id="sceneryErase" data-k="sceneryErase" aria-pressed="false">Erase scenery: off</button><button id="chain" data-k="chain">Snap: Aim</button><button data-k="align">Align to end</button><button data-k="movePreview">Move freely</button><button data-k="mirrorPiece">Mirror piece</button><button id="autoLink" data-k="autoLink">Auto funnel link: on</button><button data-k="manualLink">Connect selected end to funnel</button><div class="menuGroup">RAILWAYS</div><button id="layoutsOpen">Saved layouts</button><button id="nw" data-k="nw">New track</button><button id="demo" data-k="demo">Restore demo</button><button id="offlineMenu">Share / offline copy</button><div class="menuGroup">MARBLES & CAMERA</div><button id="cam" data-k="cam">Ball cam: on</button><button id="auto" data-k="auto">Auto: off</button><button id="tp" data-k="tp">View: Platform</button><button data-k="replay">Replay roll</button><button id="marbles" data-k="marbles">Marble collection</button><button id="guideToggle" data-k="guideToggle">Aim guide: charge</button><div class="menuGroup">SETTINGS</div><button id="soundLevel" data-k="soundLevel">Sound: 100%</button><button id="lookSensitivity">Look: Normal</button><button id="glassMode22">Lens \xB7 Mini</button><button id="photoButton">4K photo</button><button id="ambience">Light</button><button id="quality" data-k="quality">Graphics: Auto HD</button><button id="launchPower" data-k="launchPower">Launch: Precision</button><button id="gravity" data-k="gravity">Gravity: Workshop</button></div>
+<div id="batchPanel" hidden><b>Batch launch pattern</b><small>Move the starting line across the lane. Gold dots show the sixteen release positions.</small><label>Line centre <b id="batchCentreRead"></b><input id="batchCentre" type="range" min="-65" max="65" value="0"></label><label>Spread <b id="batchSpreadRead"></b><input id="batchSpread" type="range" min="0" max="130" value="110"></label><label>Heading <b id="batchAngleRead"></b><input id="batchAngle" type="range" min="-12" max="12" value="0"></label><button id="batchFromView">Use my current aim</button><button id="batchDone">Done</button><button id="batchFire">Launch batch</button></div><div id="adjustPanel" hidden><div class="adjustHead"><b>Placement</b><button id="closeAdjust">Done</button></div><div class="adjustRow"><button data-k="ld">\u2212</button><span id="heightRead">Height</span><button data-k="lu">+</button></div><div class="adjustRow"><span>Slope adjustment</span><b id="gradeRead">0\xB0</b></div><div class="gradeButtons"><button data-k="tu">Slope +</button><button data-k="td">Slope \u2212</button></div><button id="gradeReset">Reset slope</button><button data-k="rot">Rotate 15\xB0</button><button id="autoBlend" title="Pieces meet directly; slope easing is built into each piece">Compact joints \u2713</button><div class="adjustRow"><button data-k="align">Align</button><button data-k="movePreview">Move freely</button></div><small id="adjustHint">Positive = steeper downhill. Preview shows the running route. Village scenery fits in small background steps after placement.</small></div><div id="menu"><button id="studioShortcut" style="grid-column:1/-1" onclick="document.getElementById('glassMode22').click()">Lens studio · Focus &amp; lighting</button><div class="menuGroup">BUILD & TEST</div><button id="compactBuilderToggle" type="button">Compact controls: on</button><button id="missionPeek" type="button">Current mission</button><button data-k="launchAll">Launch all marbles</button><button data-k="batchAim">Batch launch aim</button><button data-k="testPiece">Test aimed piece</button><button data-k="nxt">Next open end</button><button id="builderSlow" aria-pressed="false">Slow motion: off</button><button id="testSpeed" data-k="testSpeed">Test speed: 4 m/s</button><button id="redoMain" data-k="redo">Redo</button><button id="sceneryErase" data-k="sceneryErase" aria-pressed="false">Erase scenery: off</button><button id="chain" data-k="chain">Snap: Aim</button><button data-k="align">Align to end</button><button data-k="movePreview">Move freely</button><button data-k="mirrorPiece">Mirror piece</button><button id="autoLink" data-k="autoLink">Auto funnel link: on</button><button data-k="manualLink">Connect selected end to funnel</button><div class="menuGroup">RAILWAYS</div><button id="layoutsOpen">Saved layouts</button><button id="nw" data-k="nw">New track</button><button id="demo" data-k="demo">Restore demo</button><button id="offlineMenu">Share / offline copy</button><div class="menuGroup">MARBLES & CAMERA</div><button id="cam" data-k="cam">Ball cam: on</button><button id="auto" data-k="auto">Auto: off</button><button id="tp" data-k="tp">View: Platform</button><button data-k="replay">Replay roll</button><button id="marbles" data-k="marbles">Marble collection</button><button id="guideToggle" data-k="guideToggle">Aim guide: charge</button><div class="menuGroup">SETTINGS</div><button id="soundLevel" data-k="soundLevel">Sound: 100%</button><button id="lookSensitivity">Look: Normal</button><button id="glassMode22">Lens \xB7 Mini</button><button id="photoButton">4K photo</button><button id="ambience">Light</button><button id="quality" data-k="quality">Graphics: Auto HD</button><button id="launchPower" data-k="launchPower">Launch: Precision</button><button id="gravity" data-k="gravity">Gravity: Workshop</button></div>
 <div id="pieceFinder" hidden><section><header><h2 id="finderTitle">Basic track pieces</h2><button id="closeFinder">Done</button></header><div id="tubeTools" hidden><div id="libraryCats" aria-label="Piece categories"></div><div id="librarySelectRow"><label for="librarySelect">All categories</label><select id="librarySelect" aria-label="Choose piece category"></select></div><input id="tubeSearch" type="search" placeholder="Optional search: 45\xB0, ramp, reindeer\u2026" aria-label="Search all pieces"><div id="tubeFilters"></div></div><div id="pieceResults"></div></section></div><div id="collection" hidden><section><header><div><small>MARBLEWICK \xB7 2.0</small><h2>Marble cabinet</h2></div><button id="closeCabinet" aria-label="Close marble cabinet">Close</button></header><p>Choose a payload and colour. Presents slide with low friction; marbles roll normally.</p><button id="payloadMode" style="width:100%;margin:0 0 10px;padding:12px">Payload: Glass marbles</button><div id="marbleGrid"></div><button id="mixMarbles">Shuffle collection</button></section></div>
-<div id="layouts" hidden><section><header><h2>Saved railways</h2><button id="closeLayouts">Done</button></header><p>Save up to three different constructions on this device. Your current railway also autosaves as before. Loading replaces the active construction; Undo restores it.</p><div id="layoutSlots"></div></section></div><div id="rideStats" hidden><div><span>SPEED</span><strong id="speedRead">0.0</strong><small>m/s</small></div><div><span>PEAK</span><strong id="peakRead">0.0</strong><small>m/s</small></div><div><span>RUN</span><strong id="timeRead">0.0</strong><small>s</small></div></div><button id="lensDial22" title="Switch lens">Mini</button><button id="ridePhoto" title="4K photo" aria-label="4K photo"><svg width="22" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 5h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="11" r="4"/></svg></button>
+<div id="layouts" hidden><section><header><h2>Saved railways</h2><button id="closeLayouts">Done</button></header><p>Save up to three different constructions on this device. Your current railway also autosaves as before. Loading replaces the active construction; Undo restores it.</p><div id="layoutSlots"></div></section></div><div id="rideStats" hidden><div><span>SPEED</span><strong id="speedRead">0.0</strong><small>m/s</small></div><div><span>PEAK</span><strong id="peakRead">0.0</strong><small>m/s</small></div><div><span>RUN</span><strong id="timeRead">0.0</strong><small>s</small></div></div><button id="lensDial22" title="Open Lens studio">Mini</button><button id="ridePhoto" title="4K photo" aria-label="4K photo"><svg width="22" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 5h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="11" r="4"/></svg></button>
 <div id="printPanel" hidden role="dialog" aria-modal="true" aria-label="Workshop photo"><div id="printStatus" role="status"></div><img id="printShot" hidden alt="Marblewick workshop in 4K"><div><button id="closePrint">Return</button> <a id="saveShot" hidden download="Marblewick-4K.jpg">Save photo</a></div></div>
 <div id="rideCard"><small id="rideLens"></small><b id="rideLocation"></b></div><div id="rideControls" hidden><button id="rideMeter">Stats</button><button id="rideMode">Onboard view</button><button id="rideCenter" title="Recenter camera">Centre</button><button id="rideSlow" aria-pressed="false" title="Slow motion at half speed">Slow \xBD\xD7</button><button id="rideExit">Build</button><button id="rideStop">Stop</button></div><div id="act"><button id="undo">Undo</button><button id="roll" class="rnd"><span>Roll</span></button><button id="place" class="rnd">Place</button></div>
-<div id="start"><div class="card"><div id="cover"><small>WILDWOOD \xB7 CHRISTMAS WORKSHOP \xB7 2.5</small><h1>Marblewick</h1><svg id="winter" aria-hidden="true" viewBox="0 0 420 285" xmlns="http://www.w3.org/2000/svg">
+<div id="start"><div class="card"><div id="cover"><small>WILDWOOD \xB7 FIRESIDE WORKSHOP \xB7 2.5.1</small><h1>Marblewick</h1><svg id="winter" aria-hidden="true" viewBox="0 0 420 285" xmlns="http://www.w3.org/2000/svg">
 <defs>
 <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#10263e"/><stop offset=".55" stop-color="#416585"/><stop offset=".88" stop-color="#f89977"/></linearGradient>
 <radialGradient id="goldlight"><stop stop-color="#fff9b3"/><stop offset="1" stop-color="#ffac5b" stop-opacity="0"/></radialGradient>
@@ -16622,7 +16865,7 @@ let lastFrameError=0,frameFailures=0;(function loop(now){requestAnimationFrame(l
 <p>Choose a piece, aim at a glowing end and tap <b>Place</b>. Open <b>Library</b> to see the routes. The gold dot marks the entrance and the mint dot marks the exit. Lengths follow the original centreline before slope adjustments. Star a favourite to find it again.</p>
 <p>Use the stick to walk or tap <b>Fly</b> to get a better view. Under <b>More</b> you can change lighting, save a track or restore the demo.</p>
 <p>On desktop use WASD to move, V to fly, U and J to change height, Space to roll, R to rotate and Z to undo.</p></details>
-<details id="funnelRelease"><summary>Wildwood \xB7 What\u2019s new in 2.5</summary><p>Try Glacier Works \xB7 Ice Mill, Sleigh Bell Chime Run, Toy Drum Roll and Building Blocks \xB7 Clockwork Keep. The track opens out into a miniature scene. Strike the moving obstacles at different speeds to find a different line back to the exit.</p><p>Glacier Works now ships ice above the run. Look for a working mill wheel and snow-covered cliffs. The town has softer snow and more places for its houses. The figurines wear matte paint and catch the light from nearby lamps.</p></details>
+<details id="funnelRelease"><summary>Wildwood \xB7 What\u2019s new in 2.5.1</summary><p>Whirlpool now takes sloped entries and feeds the next track through a clear drain. Both bowls curve up at the rim. Adjustable ambient occlusion and soft shadows ground the miniatures. The workshop has walnut floors, softer evening light and clear air. Open Lens studio under More to focus by touch or tune your own Macro look.</p><p>Try Glacier Works \xB7 Ice Mill, Sleigh Bell Chime Run, Toy Drum Roll and Building Blocks \xB7 Clockwork Keep. The track opens out into a miniature scene. Strike the moving obstacles at different speeds to find a different line back to the exit.</p><p>Glacier Works now ships ice above the run. Look for a working mill wheel and snow-covered cliffs. The town has softer snow and more places for its houses. The figurines wear matte paint and catch the light from nearby lamps.</p></details>
 <details><summary>Offline copy &amp; recovery</summary><p>Use an HTML viewer with JavaScript and WebGL. Files Quick Look only previews the document. Safe start skips the saved layout for this session.</p>
 <button id="safeStart" type="button" onclick="try{sessionStorage.setItem('funnelSafeStart','1')}catch(e){}location.reload()">Safe start</button>
 <button id="offlineStart">Download offline game</button><p id="offlineStatus" role="status"></p></details><noscript><p style="color:#ffe2a1">This preview does not execute JavaScript. Open the HTML in a viewer that supports JavaScript and WebGL.</p></noscript><div id="bootHelp" hidden><button id="bootRetry" style="margin:5px 0">Retry loading</button><label style="display:block;font-size:12px;margin:8px 0">Import the official Three.js r128 engine and prepare an offline copy:<input id="bootFile" type="file" accept=".js,.txt,text/plain,text/javascript,application/javascript" style="display:block;max-width:100%;margin:8px auto"></label><button id="bootEngineDownload" style="margin:5px 0">Download engine file (.js)</button><p style="font-size:12px"><a href="https://raw.githubusercontent.com/mrdoob/three.js/r128/build/three.min.js" target="_blank" rel="noopener" style="color:#ffe2a1">Open official engine source in a browser</a></p></div></div></div>`;var X0=E1(h3(),1),Sr=b2.default.memo(function(){return(0,X0.jsx)("div",{id:"mw-dom-root",dangerouslySetInnerHTML:{__html:za}})}),Da=["Clear","Mini","Macro"];var Lr=["Free","Follow","Onboard","Dolly"];function j8(){let[e,t]=(0,b2.useState)(null),[o,a]=(0,b2.useState)(!1);(0,b2.useEffect)(()=>{try{window.__funnelSafeStart=sessionStorage.getItem("funnelSafeStart")==="1",sessionStorage.removeItem("funnelSafeStart")}catch{}let g=h=>{let b=h.detail;b&&t(b)},d=()=>{a(h=>{let b=!h;if(b&&document.pointerLockElement)try{document.exitPointerLock()}catch{}return b})};if(window.addEventListener("marblewick-state",g),window.addEventListener("marblewick-toggle-optics",d),!window.__funnelStarted){window.__funnelStarted=!0;let h=document.getElementById("play"),b=document.getElementById("dispatchGift"),y=document.getElementById("bootStatus");h&&(h.disabled=!0,h.textContent="Building workshop\u2026"),y&&(y.textContent="Initializing Turbo Macro Optics & 3D village\u2026");let S=window.setTimeout(()=>{try{if(typeof window.__funnelStart!="function"){let c=document.createElement("script");c.id="marblewick-upgraded-engine",c.textContent=Pa,document.head.appendChild(c)}typeof window.__funnelStart=="function"&&(window.__funnelStart(),window.__funnelReady=!0,h&&(h.disabled=!1,h.textContent="Enter workshop"),b&&(b.disabled=!1),y&&(y.textContent="Turbo Macro Optics & 60 FPS LOD active \xB7 Build your track or send a gift!"),window.__marblewickAPI&&t(window.__marblewickAPI.getState()))}catch(c){console.error("Marblewick startup error:",c),h&&(h.disabled=!0,h.textContent="Workshop unavailable"),y&&(y.textContent="Startup error: "+(c instanceof Error?c.message:String(c)))}},25);return()=>{window.clearTimeout(S),window.removeEventListener("marblewick-state",g),window.removeEventListener("marblewick-toggle-optics",d)}}return window.__marblewickAPI&&t(window.__marblewickAPI.getState()),()=>{window.removeEventListener("marblewick-state",g),window.removeEventListener("marblewick-toggle-optics",d)}},[]);let n=window.__marblewickAPI,s=e?.diag?.fps??60,r=e?.diag?.renderWorkMs??0,i=Da[e?.lens22??2]??"Macro",A=!!e?.playing,f=g=>{g.stopPropagation()},p=g=>g?{background:"#35605f",borderColor:"#9fd8c4"}:void 0;return(0,X0.jsxs)(X0.Fragment,{children:[(0,X0.jsx)(Sr,{}),e&&n&&document.getElementById("menu")&&(0,Ta.createPortal)((0,X0.jsxs)("div",{style:{gridColumn:"1 / -1",display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:6},children:[(0,X0.jsx)("div",{className:"menuGroup",style:{gridColumn:"1 / -1"},children:"CAMERA & LENS"}),Lr.map((g,d)=>(0,X0.jsx)("button",{type:"button",style:p(e.rideMode===d),onClick:()=>n.setRideMode(d),children:g},g)),Da.map((g,d)=>(0,X0.jsx)("button",{type:"button",style:p(e.lens22===d),onClick:()=>n.setLens(d),children:g},g)),(0,X0.jsx)("button",{type:"button",onClick:()=>n.takePhoto(),children:"Photo"})]}),document.getElementById("menu"))]})}var H8=E1(h3(),1);(0,Ha.createRoot)(document.getElementById("root")).render((0,H8.jsx)(ja.StrictMode,{children:(0,H8.jsx)(j8,{})}));})();
